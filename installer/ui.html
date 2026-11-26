@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>OrsayCast</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+	* { box-sizing: border-box; }
+	body { margin: 0; background: #101010; color: #fff; font: 16px/1.5 "Noto Sans", "Segoe UI", Roboto, Arial, sans-serif; }
+	.wrap { max-width: 760px; margin: 0 auto; padding: 24px 20px 50px; }
+	header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+	header img { height: 44px; }
+	.langs button { background: none; color: rgba(255,255,255,.55); padding: 4px 8px; margin: 0; font-weight: 600; }
+	.langs button.sel { background: none; color: #00a4dc; }
+	h1 { font-size: 22px; font-weight: 600; margin: 0 0 18px; }
+	.card { background: #202020; border-radius: 10px; padding: 20px 22px; margin-bottom: 14px; }
+	h2 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+	.muted { color: rgba(255,255,255,.62); font-size: 14px; }
+	input[type=text] { width: 100%; padding: 12px; border-radius: 6px; border: 2px solid transparent; background: rgba(255,255,255,.09);
+		color: #fff; font: inherit; outline: none; }
+	input[type=text]:focus { border-color: #00a4dc; }
+	select { font: inherit; background: #2a2a2a; color: #fff; border: 0; border-radius: 6px; padding: 6px 8px; }
+	button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; background: #424242; color: #fff; margin: 4px 6px 0 0; }
+	button.sel { background: #00a4dc; color: #000; }
+	.st { margin-top: 8px; min-height: 22px; font-size: 14px; }
+	.ok { color: #52c41a; } .warn { color: #f2b01e; } .err { color: #ff6b6b; }
+	.ip { font-size: 40px; font-weight: 700; color: #00a4dc; font-family: Consolas, monospace; letter-spacing: 1px; line-height: 1.2; }
+	ol { padding-left: 22px; margin: 12px 0 0; } ol li { margin: 8px 0; }
+	code { background: #000; color: #00a4dc; padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; }
+	.checks div { padding: 4px 0; }
+	.checks .done::before { content: "\2714  "; color: #52c41a; }
+	.checks .wait::before { content: "\25CC  "; color: #777; }
+	.done-big { font-size: 20px; font-weight: 600; color: #52c41a; margin-top: 8px; }
+	.foot { display: flex; justify-content: space-between; margin-top: 10px; font-size: 14px; }
+	a { color: #00a4dc; cursor: pointer; }
+	.hidden { display: none; }
+	.spin { display: inline-block; width: 13px; height: 13px; border: 2px solid #555; border-top-color: #00a4dc; border-radius: 50%; animation: s 1s linear infinite; vertical-align: -2px; margin-right: 4px; }
+	@keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+	<header><img src="/logo.png" alt="OrsayCast"><span class="langs" id="langs"></span></header>
+	<h1 data-t="title"></h1>
+
+	<div class="card">
+		<h2 data-t="server"></h2>
+		<input type="text" id="url" placeholder="192.168.1.10:8096" autocomplete="off">
+		<div class="st" id="srvState"></div>
+	</div>
+
+	<div class="card">
+		<h2 data-t="onTv"></h2>
+		<div class="st" id="tvState"></div>
+		<div id="series"></div>
+		<div class="muted" style="margin-top:14px" data-t="enterIp"></div>
+		<div class="ip" id="ip"></div>
+		<div id="ifaceBox" class="hidden muted"><span data-t="otherNet"></span> <select id="iface"></select></div>
+		<ol id="steps"></ol>
+	</div>
+
+	<div class="card">
+		<div id="startErr" class="err hidden"></div>
+		<div class="checks" id="checks">
+			<div id="c1" class="wait" data-t="c1"></div>
+			<div id="c2" class="wait" data-t="c2"></div>
+			<div id="c3" class="wait" data-t="c3"></div>
+		</div>
+		<div id="done" class="hidden"><div class="done-big" data-t="done"></div><div class="muted" data-t="doneHint"></div></div>
+	</div>
+
+	<div class="foot"><a id="dl" data-t="download"></a><span class="muted" id="ver"></span><a id="quit" data-t="quit"></a></div>
+</div>
+
+<script>
+var L = {
+	uk: {
+		title: 'Встановлення OrsayCast на телевізор Samsung',
+		server: '1. Адреса сервера Jellyfin', onTv: '2. На телевізорі',
+		srvEmpty: 'Можна залишити порожнім — тоді адресу введете на телевізорі при першому запуску.',
+		srvChecking: 'Перевіряю…', srvOk: 'Знайдено: {0}, версія {1}. Адресу буде вбудовано в застосунок.',
+		srvBad: 'Сервер не відповідає. Перевірте адресу та порт (зазвичай 8096).', srvNotJf: 'За цією адресою не Jellyfin.',
+		https: 'Телевізори 2011–2014 зазвичай не працюють із HTTPS. Краще вказати http://IP:8096.',
+		tvSearch: 'Шукаю телевізор у мережі…', tvFound: 'Знайдено: {0}', tvNone: 'Телевізор не знайдено. Оберіть серію — це літера після діагоналі в моделі (UE40<b>F</b>6400 — серія F).',
+		enterIp: 'Цю адресу треба буде ввести на телевізорі:', otherNet: 'Інша мережа:',
+		c1: 'Застосунок готовий до встановлення', c2: 'Телевізор запитав список застосунків', c3: 'Телевізор завантажив застосунок',
+		done: 'Готово!', doneHint: 'OrsayCast з’явиться серед застосунків (зазвичай в «Інших застосунках»). Це вікно можна закрити.',
+		perm: 'Немає дозволу відкрити порт 80. Linux: запустіть через sudo. macOS: через sudo в Терміналі.',
+		busy: 'Порт 80 зайнятий іншою програмою (IIS, Skype, вебсервер). Закрийте її та натисніть «Повторити».',
+		retry: 'Повторити', download: 'Завантажити архів застосунку (.zip)', quit: 'Вийти', stopped: 'Установник зупинено. Вкладку можна закрити.',
+		series: { D: 'D (2011)', E: 'E (2012)', F: 'F (2013)', H: 'H (2014)' }, seriesWord: 'серія',
+		after: 'Після встановлення можна вийти з облікового запису <code>develop</code> — застосунок залишиться.',
+		steps: {
+			D: ['Відкрийте Smart Hub і натисніть <b>червону</b> кнопку (вхід).', 'Логін <code>develop</code>, пароль <code>000000</code>.',
+				'Натисніть <b>синю</b> кнопку → <b>Setting Server IP</b> → введіть адресу вище.', '<b>User Application Synchronization</b> — телевізор завантажить застосунок.'],
+			E: ['Smart Hub → кнопка <b>TOOLS</b> → «Вхід»: <code>develop</code>, пароль <code>000000</code>.',
+				'Знову <b>TOOLS</b> → «Налаштування» → «Розробка», погодьтеся з умовами.', '<b>Setting Server IP</b> → адреса вище.', '<b>User Application Synchronization</b>.'],
+			F: ['<b>MENU</b> → «Функції Smart» (Smart Features) → «Обліковий запис Samsung» → «Увійти».',
+				'В полі e-mail введіть <code>develop</code> (пароль не потрібен) → «Увійти». Вийдіть з меню.',
+				'<b>Smart Hub</b> → «Додатки» (Apps) → «Інші додатки» (More Apps) внизу.',
+				'«Параметри» (Options) праворуч угорі → <b>IP Setting</b> → адреса вище.', 'Там же → <b>Start App Sync</b>.'],
+			H: ['<b>MENU</b> → Smart Hub → «Обліковий запис Samsung» → вхід: <code>develop</code>, пароль <code>000000</code> (іноді порожній).',
+				'<b>Smart Hub</b> → «Мої додатки».', 'На будь-якому додатку <b>утримуйте OK</b> → <b>IP Setting</b> → адреса вище.', 'Знову утримуйте OK → <b>Start User App Sync</b>.']
+		}
+	},
+	ru: {
+		title: 'Установка OrsayCast на телевизор Samsung',
+		server: '1. Адрес сервера Jellyfin', onTv: '2. На телевизоре',
+		srvEmpty: 'Можно оставить пустым — тогда адрес введёте на телевизоре при первом запуске.',
+		srvChecking: 'Проверяю…', srvOk: 'Найден: {0}, версия {1}. Адрес будет встроен в приложение.',
+		srvBad: 'Сервер не отвечает. Проверьте адрес и порт (обычно 8096).', srvNotJf: 'По этому адресу не Jellyfin.',
+		https: 'Телевизоры 2011–2014 обычно не работают с HTTPS. Лучше указать http://IP:8096.',
+		tvSearch: 'Ищу телевизор в сети…', tvFound: 'Найден: {0}', tvNone: 'Телевизор не найден. Выберите серию — это буква после диагонали в модели (UE40<b>F</b>6400 — серия F).',
+		enterIp: 'Этот адрес нужно будет ввести на телевизоре:', otherNet: 'Другая сеть:',
+		c1: 'Приложение готово к установке', c2: 'Телевизор запросил список приложений', c3: 'Телевизор скачал приложение',
+		done: 'Готово!', doneHint: 'OrsayCast появится среди приложений (обычно в «Других приложениях»). Это окно можно закрыть.',
+		perm: 'Нет прав открыть порт 80. Linux: запустите через sudo. macOS: через sudo в Терминале.',
+		busy: 'Порт 80 занят другой программой (IIS, Skype, веб-сервер). Закройте её и нажмите «Повторить».',
+		retry: 'Повторить', download: 'Скачать архив приложения (.zip)', quit: 'Выйти', stopped: 'Установщик остановлен. Вкладку можно закрыть.',
+		series: { D: 'D (2011)', E: 'E (2012)', F: 'F (2013)', H: 'H (2014)' }, seriesWord: 'серия',
+		after: 'После установки можно выйти из учётной записи <code>develop</code> — приложение останется.',
+		steps: {
+			D: ['Откройте Smart Hub и нажмите <b>красную</b> кнопку (вход).', 'Логин <code>develop</code>, пароль <code>000000</code>.',
+				'Нажмите <b>синюю</b> кнопку → <b>Setting Server IP</b> → введите адрес выше.', '<b>User Application Synchronization</b> — телевизор скачает приложение.'],
+			E: ['Smart Hub → кнопка <b>TOOLS</b> → «Вход»: <code>develop</code>, пароль <code>000000</code>.',
+				'Снова <b>TOOLS</b> → «Настройки» → «Разработка», согласитесь с условиями.', '<b>Setting Server IP</b> → адрес выше.', '<b>User Application Synchronization</b>.'],
+			F: ['<b>MENU</b> → «Функции Smart» (Smart Features) → «Учётная запись Samsung» → «Вход».',
+				'В поле e-mail введите <code>develop</code> (пароль не нужен) → «Вход». Выйдите из меню.',
+				'<b>Smart Hub</b> → «Приложения» (Apps) → «Другие приложения» (More Apps) внизу.',
+				'«Параметры» (Options) справа вверху → <b>IP Setting</b> → адрес выше.', 'Там же → <b>Start App Sync</b>.'],
+			H: ['<b>MENU</b> → Smart Hub → «Учётная запись Samsung» → вход: <code>develop</code>, пароль <code>000000</code> (иногда пустой).',
+				'<b>Smart Hub</b> → «Мои приложения».', 'На любом приложении <b>удерживайте OK</b> → <b>IP Setting</b> → адрес выше.', 'Снова удерживайте OK → <b>Start User App Sync</b>.']
+		}
+	},
+	en: {
+		title: 'Install OrsayCast on a Samsung TV',
+		server: '1. Jellyfin server address', onTv: '2. On the TV',
+		srvEmpty: 'You can leave it empty — then you enter the address on the TV at first start.',
+		srvChecking: 'Checking…', srvOk: 'Found: {0}, version {1}. The address will be built into the app.',
+		srvBad: 'The server does not respond. Check the address and port (usually 8096).', srvNotJf: 'This address is not a Jellyfin server.',
+		https: 'TVs from 2011–2014 usually cannot use HTTPS. Prefer http://IP:8096.',
+		tvSearch: 'Looking for the TV…', tvFound: 'Found: {0}', tvNone: 'No TV found. Pick the series — the letter after the screen size in the model (UE40<b>F</b>6400 is F series).',
+		enterIp: 'You will enter this address on the TV:', otherNet: 'Other network:',
+		c1: 'The app is ready to install', c2: 'The TV asked for the app list', c3: 'The TV downloaded the app',
+		done: 'Done!', doneHint: 'OrsayCast will appear among the apps (usually in “More Apps”). You can close this window.',
+		perm: 'No permission to open port 80. Linux: run with sudo. macOS: run with sudo in Terminal.',
+		busy: 'Port 80 is used by another program (IIS, Skype, a web server). Close it and press Retry.',
+		retry: 'Retry', download: 'Download the app archive (.zip)', quit: 'Quit', stopped: 'The installer has stopped. You can close this tab.',
+		series: { D: 'D (2011)', E: 'E (2012)', F: 'F (2013)', H: 'H (2014)' }, seriesWord: 'series',
+		after: 'After installing you can log out of the <code>develop</code> account — the app stays.',
+		steps: {
+			D: ['Open Smart Hub and press the <b>red</b> button (log in).', 'User <code>develop</code>, password <code>000000</code>.',
+				'Press the <b>blue</b> button → <b>Setting Server IP</b> → enter the address above.', '<b>User Application Synchronization</b> — the TV downloads the app.'],
+			E: ['Smart Hub → <b>TOOLS</b> → Log in: <code>develop</code>, password <code>000000</code>.',
+				'<b>TOOLS</b> again → Settings → Development, accept the terms.', '<b>Setting Server IP</b> → the address above.', '<b>User Application Synchronization</b>.'],
+			F: ['<b>MENU</b> → Smart Features → Samsung Account → Log In.',
+				'Enter <code>develop</code> as the e-mail (no password) → Log In. Leave the menu.',
+				'<b>Smart Hub</b> → Apps → More Apps at the bottom.',
+				'Options (top right) → <b>IP Setting</b> → the address above.', 'Options → <b>Start App Sync</b>.'],
+			H: ['<b>MENU</b> → Smart Hub → Samsung Account → log in: <code>develop</code>, password <code>000000</code> (sometimes empty).',
+				'<b>Smart Hub</b> → My Apps.', 'On any app <b>hold OK</b> → <b>IP Setting</b> → the address above.', 'Hold OK again → <b>Start User App Sync</b>.']
+		}
+	}
+};
+var lang = 'en', T = L.en, S = { url: '', ip: '', series: 'F', port: 80, tv: null, tvState: 'search', srv: null };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function fmt(s) { var a = arguments; return s.replace(/\{(\d)\}/g, function (m, i) { return a[+i + 1]; }); }
+function api(path, body) {
+	return fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+}
+
+function setLang(l) {
+	lang = l; T = L[l];
+	try { localStorage.setItem('orsaycast-installer-lang', l); } catch (e) { }
+	document.documentElement.lang = l;
+	document.title = T.title;
+	[].forEach.call(document.querySelectorAll('[data-t]'), function (e) { e.innerHTML = T[e.getAttribute('data-t')]; });
+	$('langs').innerHTML = '';
+	[['uk', 'УКР'], ['ru', 'РУС'], ['en', 'ENG']].forEach(function (x) {
+		var b = document.createElement('button'); b.textContent = x[1]; b.className = x[0] === l ? 'sel' : '';
+		b.onclick = function () { setLang(x[0]); }; $('langs').appendChild(b);
+	});
+	renderSrv(); renderTv(); renderStatus(lastStatus);
+}
+
+/* 1. сервер: проверка по мере ввода */
+var checkTimer = null;
+$('url').oninput = function () {
+	clearTimeout(checkTimer);
+	var u = $('url').value.trim();
+	S.url = ''; sendConfig();
+	if (!u) { S.srv = null; renderSrv(); return; }
+	S.srv = 'checking'; renderSrv();
+	checkTimer = setTimeout(function () {
+		api('/api/check', { URL: u }).then(function (r) {
+			if ($('url').value.trim() !== u) { return; }
+			S.srv = r; S.url = r.ok ? r.url : ''; sendConfig(); renderSrv();
+		});
+	}, 700);
+};
+function renderSrv() {
+	var r = S.srv, h;
+	if (!r) { h = '<span class="muted">' + T.srvEmpty + '</span>'; }
+	else if (r === 'checking') { h = '<span class="spin"></span>' + T.srvChecking; }
+	else if (r.ok) {
+		h = '<span class="ok">' + fmt(T.srvOk, esc(r.name || 'Jellyfin'), esc(r.version)) + '</span>';
+		if (r.warning === 'https') { h += '<div class="warn">' + T.https + '</div>'; }
+	} else { h = '<span class="err">' + (String(r.error).indexOf('notjellyfin') === 0 ? T.srvNotJf : T.srvBad) + '</span>'; }
+	$('srvState').innerHTML = h;
+}
+function sendConfig() { api('/api/config', { URL: S.url, IP: S.ip }); }
+
+/* 2. телевизор: ищем сразу, серия определяется сама */
+function renderTv() {
+	var st = S.tvState, h;
+	if (st === 'search') { h = '<span class="spin"></span>' + T.tvSearch; }
+	else if (S.tv) { h = '<span class="ok">' + fmt(T.tvFound, esc(S.tv.name + (S.tv.model ? ' · ' + S.tv.model : '')) + (S.tv.series ? ' — ' + S.tv.series + ' ' + T.seriesWord : '')) + '</span>'; }
+	else { h = '<span class="muted">' + T.tvNone + '</span>'; }
+	$('tvState').innerHTML = h;
+	$('series').innerHTML = '';
+	['D', 'E', 'F', 'H'].forEach(function (k) {
+		var b = document.createElement('button'); b.textContent = T.series[k]; b.className = k === S.series ? 'sel' : '';
+		b.onclick = function () { S.series = k; renderTv(); }; $('series').appendChild(b);
+	});
+	$('ip').textContent = S.ip + (S.port !== 80 ? ':' + S.port : '');
+	$('steps').innerHTML = T.steps[S.series].map(function (s) { return '<li>' + s + '</li>'; }).join('') + '<li class="muted" style="list-style:none;margin-left:-22px">' + T.after + '</li>';
+}
+function scan() {
+	S.tvState = 'search'; renderTv();
+	api('/api/scan', { IP: S.ip }).then(function (list) {
+		S.tvState = 'done';
+		S.tv = null;
+		(list || []).forEach(function (tv) { if (!S.tv || (tv.series && !S.tv.series)) { S.tv = tv; } });
+		if (S.tv && S.tv.series && L.en.steps[S.tv.series]) { S.series = S.tv.series; }
+		renderTv();
+	});
+}
+
+/* 3. статус раздачи */
+var lastStatus = null;
+function renderStatus(s) {
+	if (!s) { return; }
+	var err = s.startError;
+	$('startErr').classList.toggle('hidden', !err);
+	$('checks').classList.toggle('hidden', !!err);
+	if (err) {
+		$('startErr').innerHTML = esc(T[s.startHint] || err) + '<br><button id="retry">' + T.retry + '</button>';
+		$('retry').onclick = function () { api('/api/retry', {}); };
+		return;
+	}
+	$('c1').className = s.running ? 'done' : 'wait';
+	$('c2').className = s.listRequested ? 'done' : 'wait';
+	$('c3').className = s.zipDownloaded ? 'done' : 'wait';
+	$('done').classList.toggle('hidden', !s.zipDownloaded);
+}
+setInterval(function () { api('/api/status').then(function (s) { lastStatus = s; renderStatus(s); }); }, 1000);
+
+$('dl').onclick = function () { location.href = '/api/download?url=' + encodeURIComponent(S.url); };
+$('quit').onclick = function () { api('/api/quit', {}).then(function () { document.body.innerHTML = '<div class="wrap"><h1>' + T.stopped + '</h1></div>'; }); };
+
+/* язык: сохранённый → язык браузера → английский */
+var saved = null;
+try { saved = localStorage.getItem('orsaycast-installer-lang'); } catch (e) { }
+var nav = (navigator.language || 'en').toLowerCase().slice(0, 2);
+setLang(L[saved] ? saved : (L[nav] ? nav : 'en'));
+
+api('/api/info').then(function (i) {
+	$('ver').textContent = 'v' + i.version;
+	S.port = i.port;
+	var ifs = i.interfaces || [];
+	S.ip = ifs.length ? ifs[0].ip : '';
+	if (ifs.length > 1) {
+		$('ifaceBox').classList.remove('hidden');
+		$('iface').innerHTML = ifs.map(function (x) { return '<option value="' + esc(x.ip) + '">' + esc(x.ip + ' — ' + x.name) + '</option>'; }).join('');
+		$('iface').onchange = function () { S.ip = this.value; sendConfig(); renderTv(); scan(); };
+	}
+	renderTv();
+	scan();
+});
+</script>
+</body>
+</html>

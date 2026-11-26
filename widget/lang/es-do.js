@@ -1,0 +1,27 @@
+/* Сгенерировано tools/build_strings.py из jellyfin-web v12.4 (src/strings/es_DO.json). Не править руками. */
+STRINGS_ADD("es-do", {
+	"Collections": "Colecciones",
+	"Default": "Predeterminado",
+	"Favorites": "Favoritos",
+	"Genres": "Géneros",
+	"HeaderContinueWatching": "Continuar Viendo",
+	"Movies": "Películas",
+	"MusicVideos": "Videos musicales",
+	"Shows": "Series",
+	"airDate": "Fecha de emisión",
+	"collections": "Colecciones",
+	"connecting": "Conectando…",
+	"continueWatching": "Continuar Viendo",
+	"defaultLabel": "Predeterminado",
+	"favorites": "Favoritos",
+	"forceTranscode": "Transcodificar siempre",
+	"genres": "Géneros",
+	"kbClear": "Borrar",
+	"kbDone": "Listo",
+	"movies": "Películas",
+	"networkError": "Error de red",
+	"notSupported": "Este tipo aún no es compatible",
+	"pressBackAgain": "Pulsa Atrás de nuevo para salir",
+	"shows": "Series",
+	"videoArea": "Área de vídeo"
+});

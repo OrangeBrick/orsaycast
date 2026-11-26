@@ -1,0 +1,28 @@
+name: Bug report
+description: Something does not work on your TV
+labels: [bug]
+body:
+  - type: input
+    id: model
+    attributes: { label: TV model, placeholder: "e.g. UE40F6400 (F series, 2013)" }
+    validations: { required: true }
+  - type: input
+    id: firmware
+    attributes: { label: TV firmware, placeholder: "Menu → Support → Contact Samsung" }
+  - type: input
+    id: server
+    attributes: { label: Jellyfin server version, placeholder: "e.g. 10.11.2 or 12.4" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: OrsayCast version }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "Steps to reproduce, what you expected and what you got." }
+    validations: { required: true }
+  - type: textarea
+    id: media
+    attributes: { label: Media info, description: "For playback problems: container, video/audio codecs (Jellyfin → Media info)." }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs, description: "The installer shows logs from the TV — paste them here.", render: text }

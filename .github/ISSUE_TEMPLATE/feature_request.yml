@@ -1,0 +1,8 @@
+name: Feature request
+description: Something from jellyfin-web you miss on the TV
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What would you like, description: "If it exists in jellyfin-web, describe or screenshot it there." }
+    validations: { required: true }

@@ -1,0 +1,484 @@
+/*
+ * Тема «Dark» jellyfin-web 12.4 в TV-раскладке (layout-tv), переписанная под WebKit ~534 (Orsay 2012-2014):
+ * без flexbox/grid/calc/vw/переменных CSS — только абсолютное позиционирование и inline-block.
+ * Палитра: background #101010, paper #202020, primary #00a4dc, text-secondary rgba(255,255,255,.7), star #f2b01e.
+ * Базовый шрифт 18.6px = 16px * 93% (html) * 125% (.layout-tv).
+ */
+
+@font-face { font-family: 'NotoL'; src: url('../fonts/noto-latin-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'NotoL'; src: url('../fonts/noto-latin-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+@font-face { font-family: 'NotoC'; src: url('../fonts/noto-cyrillic-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'NotoC'; src: url('../fonts/noto-cyrillic-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+/* подмножества @fontsource/noto-sans 5.3.0 (как в jellyfin-web): latin-ext/cyrillic-ext урезаны до европейских языков */
+@font-face { font-family: 'NotoLX'; src: url('../fonts/noto-latin-ext-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'NotoLX'; src: url('../fonts/noto-latin-ext-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+@font-face { font-family: 'NotoCX'; src: url('../fonts/noto-cyrillic-ext-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'NotoCX'; src: url('../fonts/noto-cyrillic-ext-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+@font-face { font-family: 'NotoG'; src: url('../fonts/noto-greek-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'NotoG'; src: url('../fonts/noto-greek-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+@font-face { font-family: 'NotoV'; src: url('../fonts/noto-vietnamese-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'NotoV'; src: url('../fonts/noto-vietnamese-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+@font-face { font-family: 'MaterialIcons'; src: url('../fonts/icons.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+
+/* фон только у body (он «протекает» на холст); во время видео body прозрачный — под HTML-слоем рисует плеер ТВ */
+html { background: transparent; }
+html, body {
+	margin: 0; padding: 0; width: 1280px; height: 720px; overflow: hidden;
+	color: rgba(255, 255, 255, 0.7);
+	/* вычисленный html jellyfin-web 12.4, layout-tv, 1280×720: 20px / 27px, текст rgba(255,255,255,.7) */
+	font-family: 'NotoL', 'NotoC', 'NotoLX', 'NotoCX', 'NotoG', 'NotoV', 'Noto Sans', sans-serif; font-size: 20px; line-height: 1.35;
+	-webkit-font-smoothing: antialiased; -webkit-user-select: none;
+}
+h1, h2, h3, h4 { margin: 0; font-weight: 400; }
+h1 { font-size: 1.8em; }
+h2 { font-size: 1.8em; } /* в TV-раскладке sectionTitle 36px */
+h3 { font-size: 1.17em; }
+body { background: #101010; }
+#keyAnchor { position: absolute; left: -10px; top: -10px; width: 1px; height: 1px; overflow: hidden; }
+#app { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: hidden; z-index: 2; }
+/* фон #101010 на контейнере: на Orsay с альфа-смешиванием фон body не рисуется; прозрачный во время видео и с задником */
+#app { background: #101010; }
+body.playing #app, body.withBackdrop #app { background: transparent; }
+#screens, .screen { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: hidden; }
+
+.material-icons {
+	font-family: 'MaterialIcons'; font-weight: normal; font-style: normal; font-size: 24px; line-height: 1;
+	letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap; word-wrap: normal;
+	direction: ltr; -webkit-font-smoothing: antialiased;
+}
+.padded-left { padding-left: 42px; } /* 3.3% от 1280 */
+.padded-right { padding-right: 42px; }
+.secondaryText, .fieldDescription { color: rgba(255, 255, 255, 0.7); }
+
+/* ---------- Бэкдроп (backdropContainer + backgroundContainer.withBackdrop) ---------- */
+#backdropContainer { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 1; overflow: hidden; display: none; }
+body.withBackdrop #backdropContainer { display: block; }
+/* слои картинок: новый появляется поверх старого за 0.8s (backdropImageFadeIn), старый потом удаляется */
+#backdropImages { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+.backdropImage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; opacity: 0; -webkit-transition: opacity 0.8s ease-in;
+	background-repeat: no-repeat; background-position: center center; -webkit-background-size: cover; background-size: cover; }
+.backdropImage.loaded { opacity: 1; }
+#backgroundContainer { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; background: #101010; opacity: 0.86; }
+
+
+/* ---------- Страница с вертикальной прокруткой ---------- */
+.pageView { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; overflow: hidden; }
+.pageInner { position: absolute; left: 0; top: 0; width: 1280px; -webkit-transition: top 0.25s ease-out; padding-bottom: 40px; }
+
+/* ---------- Шапка (skinHeader, TV) — размеры из вычисленных стилей jellyfin-web 12.4 ---------- */
+/* фон #202020 (background-paper); на странице элемента шапка прозрачная (поверх бэкдропа) */
+.skinHeader { position: relative; background: #202020; }
+.skinHeader.transparent { background: transparent; }
+.headerTop { position: relative; height: 77px; }
+.headerLeft { position: absolute; left: 6px; top: 11px; height: 56px; white-space: nowrap; }
+.headerRight { position: absolute; right: 16px; top: 11px; height: 56px; white-space: nowrap; }
+/* paper-icon-button-light: 55×56, padding .556em, иконка 1.66em */
+.headerButton {
+	display: inline-block; width: 55px; height: 56px; line-height: 56px; text-align: center; vertical-align: top; margin: 0 12px 0 0;
+	border-radius: 50%; -webkit-transition: -webkit-transform 0.2s, color 0.2s;
+}
+.headerRight .headerButton { margin: 0 11px 0 0; }
+.headerButton .material-icons { font-size: 33px; line-height: 56px; }
+.headerButton.focused { color: #00a4dc; -webkit-transform: scale(1.3); }
+.headerUserImage { width: 33px; height: 33px; border-radius: 50%; margin-top: 11px; }
+.pageTitle { display: inline-block; vertical-align: top; height: 40px; margin: 8px 0 0 5px; font-size: 1.17em; line-height: 40px; font-weight: 400; }
+/* на главной — логотип (pageTitleWithLogo: 13.2em, contain) */
+.pageTitleWithLogo { width: 309px; margin-left: 6px; background-position: left center; background-repeat: no-repeat; -webkit-background-size: contain; background-size: contain; }
+.current-time { display: inline-block; vertical-align: top; line-height: 56px; margin-left: 20px; }
+/* вкладки — отдельная строка 71px; .emby-tab-button 16.7px/600, padding 1.5em */
+.headerTabs { position: relative; height: 71px; text-align: center; white-space: nowrap; font-size: 16.7px; }
+.emby-tab-button {
+	display: inline-block; padding: 0 1.5em; line-height: 71px; font-weight: 600; color: rgba(255, 255, 255, 0.7);
+	-webkit-transition: -webkit-transform 0.2s, color 0.2s;
+}
+.emby-tab-button-active { color: #fff; }
+.emby-tab-button.focused { color: #00a4dc; -webkit-transform: scale(1.3); }
+
+/* ---------- Секции и карточки ---------- */
+.homeSectionsContainer { position: relative; }
+.verticalSection { position: relative; }
+.sectionTitle { font-size: 1.8em; font-weight: 400; margin: 0; }
+.sectionTitle-cards { padding-top: 0.5em; padding-bottom: 0.2em; } /* 18px / 7.2px */
+.emby-scroller { position: relative; overflow: hidden; width: 1280px; }
+.scrollSlider { position: absolute; left: 42px; top: 0; height: 100%; -webkit-transition: left 0.25s ease-out; }
+
+.card { position: absolute; top: 0; }
+.cardBox { margin: 8px 24px 36px 0; } /* как вычисленный cardBox в вебе: x = x карточки, справа 24, снизу 1.8em */
+.cardScalable { position: relative; border: 10px solid transparent; border-radius: 14px; } /* show-focus: .5em, радиус .7em */
+.card.focused .cardScalable { border-color: #00a4dc; }
+.card.focused { z-index: 10; }
+.cardImageContainer { position: relative; overflow: hidden; border-radius: 4px; text-align: center; }
+.cardImageIcon { position: absolute; left: 50%; top: 50%; font-size: 70px; margin: -35px 0 0 -35px; color: rgba(255, 255, 255, 0.85); }
+.squareCard .cardImageIcon, .portraitCard .cardImageIcon { font-size: 80px; margin: -40px 0 0 -40px; }
+.cardImageText { position: absolute; left: 0; right: 0; top: 50%; margin-top: -0.7em; font-size: 2em; font-weight: 600; color: #fff; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cardImage { position: absolute; left: 0; top: 0; opacity: 0; -webkit-transition: opacity 0.3s; }
+.cardImage.loaded { opacity: 1; }
+.cardIndicators { position: absolute; top: 4px; right: 4px; z-index: 2; }
+.indicator {
+	display: inline-block; width: 37px; height: 37px; line-height: 37px; border-radius: 50%; text-align: center;
+	font-weight: 600; color: #fff; background: #00a4dc;
+	-webkit-box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);
+}
+.indicatorIcon { font-size: 26px; line-height: 37px; }
+.countIndicator { font-size: 0.9em; }
+.innerCardFooter { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; }
+.itemProgressBar { position: relative; height: 6px; background: rgba(51, 51, 51, 0.8); }
+.itemProgressBarForeground { position: absolute; left: 0; top: 0; bottom: 0; background: #00a4dc; }
+.cardFooter { text-align: center; }
+.cardText { padding: 4.8px 2px 1.2px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 30px */
+.cardText-secondary { padding: 1px 2px; font-size: 86%; line-height: 20px; } /* 17.2px, 22px */
+
+.gridView { position: relative; overflow: hidden; width: 1280px; }
+.gridInner { position: absolute; top: 0; -webkit-transition: top 0.25s ease-out; }
+/* ---------- Медиатека: панель (flex center, padding 20px → 96px), сетка, алфавит справа ---------- */
+.libraryContent { position: static; }
+.libraryToolbar { height: 56px; padding: 20px 42px; text-align: center; white-space: nowrap; }
+.libraryToolbar.empty { height: 0; padding: 0 0 20px; }
+.libraryToolbar .paging { display: inline-block; vertical-align: middle; margin-right: 6px; line-height: 56px; }
+.libraryToolbar .paper-icon-button-light { width: 55px; height: 56px; line-height: 56px; margin: 0 6px; border-radius: 50%; }
+.libraryToolbar .paper-icon-button-light .material-icons { font-size: 33px; line-height: 56px; }
+.paper-icon-button-light.disabled { color: rgba(255, 255, 255, 0.3); }
+.libraryGrid { position: relative; overflow: hidden; }
+/* alphaPicker-vertical: 26×22, 17.2px, справа */
+.alphaPicker { position: absolute; right: 17px; top: 119px; width: 26px; text-align: center; font-size: 17.2px; }
+.alphaPickerButton { height: 22px; line-height: 20px; padding: 1px 0; border-radius: 2px; -webkit-transition: -webkit-transform 0.2s; }
+.alphaPickerButton.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.2); }
+.alphaPickerButton-selected { color: #00a4dc; font-weight: 600; }
+/* жанры: заголовок-ссылка (sectionTitleTextButton) + ряд */
+.sectionTitleTextButton { display: inline-block; padding-right: 8px; border-radius: 4px; margin-bottom: 12.6px; }
+.sectionTitleTextButton.focused { color: #00a4dc; }
+.sectionTitleIcon { font-size: 36px; vertical-align: -6px; }
+.genreSection { padding-top: 18px; }
+.centerMessage h1 { font-size: 1.8em; font-weight: 400; margin: 0 0 0.6em; }
+.centerMessage p { font-size: 0.83em; margin: 0; }
+.noItemsMessage { padding: 2em 42px; color: rgba(255, 255, 255, 0.7); font-size: 1.17em; }
+
+/* ---------- Кнопки ---------- */
+.paper-icon-button-light {
+	display: inline-block; vertical-align: middle; margin: 0 5px; text-align: center; color: #fff;
+	-webkit-transition: -webkit-transform 0.2s, color 0.2s;
+}
+.paper-icon-button-light .material-icons { font-size: 31px; vertical-align: middle; }
+.paper-icon-button-light.focused { color: #00a4dc; -webkit-transform: scale(1.3); }
+.paper-icon-button-light.buttonActive { color: #00a4dc; }
+.emby-button {
+	display: inline-block; position: relative; margin: 0.3em; padding: 0.9em 1em; border-radius: 0.2em; font-weight: 600;
+	line-height: 1.35; text-align: center; vertical-align: middle; -webkit-transition: -webkit-transform 0.2s, background 0.2s;
+}
+.raised { background: #424242; color: rgba(255, 255, 255, 0.7); }
+.emby-button.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.2); z-index: 1; }
+.emby-button.block { display: block; margin: 0.6em 0; }
+
+/* ---------- Страница элемента (itemDetailPage, layout-tv) — вычисленные стили jellyfin-web 12.4 ---------- */
+.detailPagePrimaryContainer { position: relative; min-height: 520px; margin-top: 7px; }
+.detailImageContainer { position: absolute; left: 64px; top: 0; width: 320px; }
+.detailImage { border-radius: 4px; }
+.detailImageProgress { position: absolute; left: 0; right: 0; bottom: 0; }
+.detailRibbon { padding: 0 43px 0 415px; }
+.nameContainer { padding-top: 0; }
+.parentName { font-size: 1.8em; font-weight: 600; line-height: 48.6px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.itemName { font-size: 1.8em; font-weight: 600; line-height: 48.6px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.itemName.subtitle { font-size: 1.17em; font-weight: 600; line-height: 1.35; }
+.itemName.originalTitle { font-size: 1em; font-weight: 600; line-height: 27px; margin: 4px 0; }
+.itemMiscInfo { height: 35px; line-height: 35px; white-space: nowrap; overflow: hidden; margin: 0 0 12px; }
+.mediaInfoItem { display: inline-block; vertical-align: middle; margin-right: 20px; line-height: 27px; }
+/* mediaInfoOfficialRating: .92em, padding .22em .5em, рамка 1px, радиус .25em */
+.mediaInfoOfficialRating { border: 1px solid rgba(255, 255, 255, 0.7); padding: 4px 9px; border-radius: 4.6px; font-size: 18.4px; line-height: 24.84px; }
+.starIcon { color: #f2b01e; font-size: 28px; vertical-align: -7px; margin-right: 4px; }
+.mediaInfoCriticRatingImage { display: inline-block; width: 28px; height: 28px; vertical-align: -7px; margin-right: 4px; background-repeat: no-repeat; -webkit-background-size: contain; background-size: contain; }
+.mediaInfoCriticRatingFresh { background-image: url(../img/fresh.png); }
+.mediaInfoCriticRatingRotten { background-image: url(../img/rotten.png); }
+/* mainDetailButtons: margin 1em 0; detailButton padding .7em .85em, радиус .2em, 600; иконка 1.6em */
+.mainDetailButtons { margin: 20px 0; height: 60px; white-space: nowrap; }
+.detailButton {
+	display: inline-block; vertical-align: middle; padding: 14px 17px; margin: 0; border-radius: 4px; font-weight: 600; line-height: 32px;
+	-webkit-transition: -webkit-transform 0.2s, background 0.2s;
+}
+.detailButton-icon { display: block; font-size: 32px; width: 32px; height: 32px; line-height: 32px; }
+.detailButton.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.2); }
+.playstatebutton-icon-played .material-icons, .ratingbutton-icon-withrating .material-icons { color: #d15353; }
+.detailButton.focused .material-icons { color: rgba(0, 0, 0, 0.87); }
+.detailPagePrimaryContent { padding: 0 43px 0 415px; }
+/* trackSelections: строки 35px, подпись 125px, emby-select 693px (фон paper #202020, рамка .16em) */
+.trackSelections { max-width: 822px; margin: 45px 0 0; }
+.trackSelections .selectContainer { position: relative; height: 35px; margin: 0 0 6px; }
+.trackSelections .selectLabel { position: absolute; left: 0; top: 0; width: 125px; line-height: 35px; margin: 0; }
+.detailTrackSelect {
+	position: absolute; left: 129px; right: 0; top: 0; height: 35px; line-height: 29px; padding: 0 2em 0 0; box-sizing: border-box; -webkit-box-sizing: border-box;
+	background: #202020; border: 3px solid #292929; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.detailTrackSelect.readonly { background: transparent; border-color: transparent; }
+.detailTrackSelect.focused { border-color: #00a4dc; }
+.selectArrow { position: absolute; right: 6px; top: 2px; }
+/* tagline — h3 (1.17em, 400), отступы 1em; overview — detail-clamp-text 6 строк */
+.tagline { font-size: 1.17em; font-weight: 400; line-height: 31.59px; margin: 23.4px 0; }
+.overview { max-width: 822px; line-height: 27px; max-height: 162px; overflow: hidden; margin: 20px 0;
+	display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+.overview.expanded { max-height: none; -webkit-line-clamp: none; display: block; }
+/* «Показать больше»: button-flat справа, жирный */
+.overview-expand { float: right; margin: 0 26px 20px 0; padding: 8px 20px; font-weight: 600; border-radius: 4px; white-space: nowrap; }
+.itemTags { clear: both; max-width: 822px; margin: 0 0 20px; line-height: 25px; }
+.itemTagsList { font-weight: 600; }
+.itemDetailsGroup { clear: both; }
+.overview-expand.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.hide { display: none; }
+.detailsGroupItem { position: relative; margin: 0 0 0.5em; max-width: 822px; min-height: 1.4em; }
+.detailsGroupItem .label { position: absolute; left: 0; top: 0; width: 125px; }
+.detailsGroupItem .content { margin-left: 129px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+.detailPageSecondaryContainer { padding-top: 1.25em; }
+.detailPageSecondaryContainer .verticalSection { margin-bottom: 1.5em; }
+
+/* ---------- Вход / подключение (standalonePage) ---------- */
+.standalonePage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+.formContainer { width: 760px; margin: 0 auto; padding-top: 40px; text-align: center; }
+.loginLogo { width: 300px; height: auto; margin: 0 auto 20px; display: block; }
+.standalonePage .sectionTitle { margin-bottom: 0.6em; }
+.manualLoginForm-users { text-align: center; white-space: nowrap; margin-bottom: 0.6em; height: 252px; }
+.manualLoginForm-users .card { position: relative; }
+.loginButtons { width: 420px; margin: 0 auto; }
+.quickConnectCode { font-size: 3.4em; font-weight: 600; letter-spacing: 0.3em; margin: 0.3em 0; color: #00a4dc; }
+
+/* ---------- Экранная клавиатура ---------- */
+.kb { width: 780px; margin: 0 auto; text-align: center; } /* 12 клавиш RU по 64px = 768 */
+.kb-field {
+	height: 2.4em; line-height: 2.4em; padding: 0 0.6em; margin: 0 0 0.6em; text-align: left; border-radius: 0.2em;
+	background: rgba(255, 255, 255, 0.09); border-bottom: 2px solid transparent; white-space: nowrap; overflow: hidden;
+}
+.kb-field.active { border-bottom-color: #00a4dc; }
+.kb-field.placeholder .kb-text { color: rgba(255, 255, 255, 0.5); }
+.kb-caret { display: inline-block; width: 2px; height: 1.2em; background: #00a4dc; vertical-align: middle; margin-left: 1px; }
+.kb-row { white-space: nowrap; margin: 0 0 6px; }
+.kb-key {
+	display: inline-block; width: 50px; height: 44px; line-height: 44px; margin: 0 3px; padding: 0 4px; border-radius: 0.2em;
+	background: #2a2a2a; font-size: 1.05em; vertical-align: top; position: relative;
+}
+/* у действий ширина по тексту; «Пробел» подгоняется в keyboard.js под ширину буквенной сетки */
+.kb-act { width: auto; font-size: 0.85em; padding: 0 12px; background: #424242; color: rgba(255, 255, 255, 0.85); }
+.kb-act.wide { min-width: 170px; }
+.kb-icon { font-size: 24px; vertical-align: middle; line-height: 44px; }
+.kb-act.on { color: #00a4dc; }
+.kb-act.accent { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+/* увеличение небольшое: при 1.15 клавиша наезжала на соседние (зазор всего 6px) */
+.kb-key.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.08); z-index: 1; }
+/* ---------- Поиск (SearchFields / SearchSuggestions / SearchResults jellyfin-web) — вычисленные стили веба ---------- */
+.searchFields { padding-top: 63px; }
+/* .searchFieldsInner { max-width: 60em } > 1196 → во всю ширину; flex заменён inline-block */
+.searchFieldsInner { position: relative; width: 1196px; height: 76px; } /* align-items: center + flex-end у иконки */
+.searchfields-icon { position: absolute; left: 0; bottom: 4px; font-size: 40px; width: 40px; color: #aaa; }
+/* .emby-input: padding .4em .25em, font-size 110%, рамка .16em, FilledInput Dark; фокус — secondary-main */
+.emby-input {
+	display: inline-block; vertical-align: bottom; box-sizing: border-box; -webkit-box-sizing: border-box;
+	padding: 8.8px 5.5px; font-size: 22px; line-height: 25px; height: 49px; border-radius: 4.4px;
+	background: rgba(255, 255, 255, 0.09); border: 3px solid rgba(255, 255, 255, 0.09); white-space: nowrap; overflow: hidden;
+}
+.searchfields-txtSearch { position: absolute; left: 50px; bottom: 0; width: 1146px; }
+.emby-input.focused { border-color: #00a4dc; }
+.emby-input.placeholder .searchfields-text { color: rgba(255, 255, 255, 0.5); }
+.kb-caret.hide { visibility: hidden; }
+.padded-top { padding-top: 1em; }
+.searchSuggestions { text-align: center; }
+.searchSuggestions .sectionTitle { margin: 29.88px 0; }
+.button-link { display: inline-block; padding: 10px 20px; color: #00a4dc; font-weight: 600; border-radius: 4px; -webkit-transition: -webkit-transform 0.2s; }
+.button-link.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.1); }
+.centerMessage { margin: 0 auto; width: 30%; padding: 5em 0; text-align: center; }
+/* Клавиатура вместо системной клавиатуры ТВ: панель у нижнего края поверх страницы */
+.searchKeyboardPanel {
+	display: none; position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; padding: 14px 0 8px;
+	background: #202020; -webkit-box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.6);
+}
+.searchKeyboardPanel.open { display: block; }
+
+/* ---------- Списки настроек (listItem) ---------- */
+.paperList { padding-top: 10px; }
+.listItem { position: relative; height: 66px; margin: 0 0 4px; border-radius: 0.2em; max-width: 900px; }
+.listItem.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.listItemIcon { position: absolute; left: 14px; top: 17px; font-size: 32px; }
+.listItemBody { position: absolute; left: 70px; right: 14px; top: 9px; }
+.listItemBodyText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.listItemBodyText.secondary { font-size: 0.9em; color: rgba(255, 255, 255, 0.7); }
+.listItem.focused .listItemBodyText.secondary { color: rgba(0, 0, 0, 0.7); }
+.listItem.static .listItemBody { top: 9px; }
+
+/* ---------- Диалоги (actionSheet) ---------- */
+#overlay { display: none; position: absolute; left: 0; top: 0; width: 1280px; height: 720px; background: rgba(0, 0, 0, 0.6); z-index: 50; }
+#overlay.on { display: block; }
+.menu {
+	position: absolute; left: 50%; top: 50%; width: 520px; margin-left: -260px; margin-top: -240px; max-height: 480px;
+	background: #202020; border-radius: 0.3em; overflow: hidden; padding: 0.4em 0 0.6em;
+	-webkit-box-shadow: 0 0 20px rgba(0, 0, 0, 0.6);
+}
+.menu-title { font-size: 1.17em; font-weight: 400; padding: 0.6em 1em 0.4em; height: 40px; }
+.menu-viewport { position: relative; overflow: hidden; }
+.menu-list { position: relative; -webkit-transition: top 0.2s ease-out; }
+.menu-item { position: relative; height: 46px; line-height: 46px; padding: 0 1em 0 2.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-check { position: absolute; left: 0.9em; top: 0; }
+.menu-check .material-icons { font-size: 22px; vertical-align: -5px; }
+.menu-sub { color: rgba(255, 255, 255, 0.7); margin-left: 0.6em; font-size: 0.9em; }
+.menu-item.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.menu-header { padding-left: 1em; color: #00a4dc; font-size: 0.85em; font-weight: 600; }
+.menu-item.focused .menu-sub { color: rgba(0, 0, 0, 0.6); }
+
+/* ---------- Тост и спиннер ---------- */
+#toast {
+	position: absolute; left: 50%; bottom: 40px; width: 640px; margin-left: -320px; padding: 14px 24px; border-radius: 0.2em;
+	background: #303030; color: rgba(255, 255, 255, 0.87); text-align: center; z-index: 90; opacity: 0;
+	-webkit-transition: opacity 0.25s; -webkit-box-shadow: 0 3px 5px -1px rgba(0, 0, 0, 0.2), 0 6px 10px 0 rgba(0, 0, 0, 0.14);
+}
+#toast.on { opacity: 1; }
+#spinner { display: none; position: absolute; left: 50%; top: 50%; margin: -32px 0 0 -32px; width: 64px; height: 64px; z-index: 80; }
+#spinner.on, #spinner.buffering { display: block; }
+.spin {
+	width: 52px; height: 52px; border: 6px solid rgba(0, 164, 220, 0.25); border-top-color: #00a4dc; border-radius: 50%;
+	-webkit-animation: spin 1s linear infinite;
+}
+@-webkit-keyframes spin { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); } }
+
+/* ---------- Плеер (videoOsd) ---------- */
+#playerLayer { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 0; }
+#htmlVideo { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; background: #000; display: none; }
+#pluginPlayer { z-index: 0; }
+#osd { display: none; position: absolute; left: 0; top: 0; width: 1280px; height: 720px; z-index: 30; }
+body.playing, body.playing #app { background: transparent; }
+body.playing #screens, body.playing #backdropContainer { display: none; }
+body.playing #osd { display: block; }
+body:not(.playing) #subtitles { display: none !important; }
+.osdHeader {
+	position: absolute; left: 0; top: 0; width: 1280px; height: 150px; color: #eee; -webkit-transition: opacity 0.3s ease-out;
+	background: -webkit-gradient(linear, left top, left bottom, from(rgba(0, 0, 0, 0.75)), to(rgba(0, 0, 0, 0)));
+}
+/* videoOsd jellyfin-web 12.4 (вычисленные стили, 1280×720): «Назад» 6/18, название h3 23.4px с x=79, часы справа */
+.osdHeader .headerBackButton { position: absolute; left: 6px; top: 18px; }
+.osdTitle { position: absolute; left: 79px; top: 26px; right: 160px; height: 40px; margin: 0; line-height: 40px; font-size: 23.4px; font-weight: 400;
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osdClock { position: absolute; right: 16px; top: 18px; line-height: 56px; }
+.videoOsdBottom {
+	position: absolute; left: 0; bottom: 0; width: 1280px; height: 150px; padding-top: 150px; color: #fff; -webkit-transition: opacity 0.3s ease-out;
+	background: -webkit-gradient(linear, left bottom, left top, from(rgba(0, 0, 0, 0.75)), to(rgba(0, 0, 0, 0)));
+}
+#osd.osd-hidden .osdHeader, #osd.osd-hidden .videoOsdBottom { opacity: 0; }
+.osdControls { position: absolute; left: 0; right: 0; top: 150px; padding: 0 16px; }
+.osdTextContainer { white-space: nowrap; overflow: hidden; }
+.osdPlayMethod { color: rgba(255, 255, 255, 0.55); }
+.osdSliderRow { position: relative; height: 56px; }
+.osdPositionText { position: absolute; left: 10px; top: 21px; width: 50px; line-height: 27px; }
+.osdDurationText { position: absolute; right: 0; top: 21px; width: 94px; line-height: 27px; text-align: right; }
+.osdPositionSlider { position: absolute; left: 60px; right: 99px; top: 35px; height: 4px; }
+.sliderBackground { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255, 255, 255, 0.3); border-radius: 2px; }
+.sliderFill { position: absolute; left: 0; top: 0; height: 4px; background: #00a4dc; border-radius: 2px; }
+.sliderThumb {
+	position: absolute; top: -9px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #00a4dc;
+	-webkit-transition: -webkit-transform 0.15s;
+}
+.osdPositionSlider.focused .sliderThumb { -webkit-transform: scale(1.4); }
+.osdPositionSlider.focused .sliderBackground { background: rgba(255, 255, 255, 0.45); }
+.sliderBubble {
+	position: absolute; bottom: 22px; margin-left: -40px; width: 80px; text-align: center; padding: 4px 0; display: none;
+	background: #00a4dc; color: #000; border-radius: 0.2em; font-weight: 600;
+}
+.sliderBubble.visible { display: block; }
+.videoOsdBottom .buttons { position: relative; height: 56px; margin-top: 3px; white-space: nowrap; }
+.osdButtonsLeft { position: absolute; left: 6px; top: 0; }
+.osdButtonsRight { position: absolute; right: 0; top: 0; }
+.osdTimeText { position: absolute; left: 233px; top: 15px; line-height: 27px; }
+.videoOsdBottom .paper-icon-button-light { width: 55px; height: 56px; line-height: 56px; margin: 0 9px 0 0; color: #fff; }
+.videoOsdBottom .paper-icon-button-light .material-icons { font-size: 36px; line-height: 56px; }
+.videoOsdBottom .paper-icon-button-light.focused { color: #00a4dc; -webkit-transform: scale(1.3); }
+.videoOsdBottom .ratingbutton-icon-withrating .material-icons { color: #d15353; }
+.videoOsdBottom .ratingbutton-icon-withrating.focused .material-icons { color: #00a4dc; }
+
+/* субтитры поверх видео */
+#subtitles {
+	display: none; position: absolute; left: 80px; right: 80px; bottom: 60px; z-index: 25; text-align: center;
+	font-size: 1.75em; line-height: 1.3; color: #fff; font-weight: 600;
+	text-shadow: 0 0 4px #000, 0 0 4px #000, 2px 2px 3px #000, -2px -2px 3px #000;
+}
+#subtitles span { background: rgba(0, 0, 0, 0.35); padding: 0 0.25em; }
+#subtitles.raised { bottom: 230px; }
+
+/* upNextDialog */
+.upNextDialog {
+	position: absolute; right: 42px; bottom: 120px; width: 780px; height: 200px; background: #202020; border-radius: 0.3em; overflow: hidden;
+	-webkit-box-shadow: 0 0 20px rgba(0, 0, 0, 0.6);
+}
+.upNextDialog-poster { position: absolute; left: 20px; top: 20px; width: 284px; height: 160px; background: #111; }
+.upNextDialog-info { position: absolute; left: 324px; right: 20px; top: 18px; }
+.upNextDialog-nextVideoText { font-size: 1.1em; font-weight: 400; color: rgba(255, 255, 255, 0.85); white-space: normal; }
+.upNextDialog-title { font-size: 1em; font-weight: 600; margin: 0.3em 0 0.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upNextDialog-buttons { white-space: nowrap; margin-left: -0.3em; }
+.upNextDialog-buttons .emby-button { padding: 0.55em 0.9em; font-size: 0.9em; }
+.upNextDialog-buttons .emby-button.focused { -webkit-transform: scale(1.06); }
+
+/* ПК-отладка: рамка «экрана ТВ» */
+body.desktop { margin: 0; }
+
+/* ---------- Настройки (mypreferencesmenu / формы) — вычисленные стили jellyfin-web 12.4 ---------- */
+.prefsPage { padding: 0 100px 60px; }
+.prefsForm { padding-top: 40px; }
+.prefsMenuTitle { margin: 29.88px 0 12px 8px; }
+.listItem-border { position: relative; height: 56px; line-height: 56px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-left: 61px; }
+.listItem-border .listItemIcon { position: absolute; left: 12px; top: 0; font-size: 26px; line-height: 56px; }
+.listItem-border.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.prefsVersion { margin-top: 40px; font-size: 0.85em; }
+.prefsForm .verticalSection { margin-bottom: 54px; }
+.prefsForm .sectionTitle { margin: 29.88px 0; }
+.prefsForm .selectContainer, .prefsForm .inputContainer { position: relative; height: auto; margin-bottom: 36px; }
+.prefsForm .selectLabel, .prefsForm .inputLabel { position: static; width: auto; margin-bottom: 5px; line-height: 27px; }
+.selectContainer.focused .selectLabel, .inputContainer.focused .inputLabel { color: #00a4dc; }
+/* emby-select: 22px, padding .5em 1.9em .5em .5em, рамка .16em, фон paper; фокус — рамка secondary и scale(1.04) */
+.emby-select {
+	position: relative; height: 53px; line-height: 25px; padding: 11px 42px 11px 11px; font-size: 22px; box-sizing: border-box; -webkit-box-sizing: border-box;
+	background: #202020; border: 3px solid #292929; border-radius: 4.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+	-webkit-transition: -webkit-transform 0.2s;
+}
+.selectArrowIcon { position: absolute; right: 8px; top: 12px; font-size: 26px; }
+.selectContainer.focused .emby-select { border-color: #00a4dc; -webkit-transform: scale(1.04); }
+.formInput { position: relative; display: block; width: 100%; height: 53px; background: #292929; border-color: #292929; }
+.inputContainer.focused .formInput { border-color: #00a4dc; }
+.fieldDescription { margin-top: 5px; padding-left: 3px; line-height: 27px; }
+.prefsText { margin-bottom: 20px; }
+/* emby-checkbox: квадрат 37px (рамка 2px, радиус .14em), отмеченный — фон secondary с галочкой */
+.checkboxContainer { position: relative; min-height: 37px; padding-left: 48px; margin-bottom: 36px; }
+.checkboxOutline { position: absolute; left: 0; top: 0; width: 33px; height: 33px; border: 2px solid rgba(255, 255, 255, 0.7); border-radius: 2.8px; text-align: center; }
+.checkboxOutline.checked { background: #00a4dc; border-color: #00a4dc; }
+.checkboxIcon { font-size: 28px; line-height: 33px; color: #fff; }
+.checkboxLabel { display: inline-block; line-height: 37px; }
+.checkboxContainer .fieldDescription { margin-left: -48px; }
+.checkboxContainer.focused .checkboxOutline { border-color: #00a4dc; -webkit-box-shadow: 0 0 0 3px #00a4dc; }
+.checkboxContainer.focused .checkboxLabel { color: #fff; }
+.button-submit { display: block; margin: 20px 0 36px; padding: 0.9em 1em; text-align: center; font-weight: 600; background: #00a4dc; color: rgba(0, 0, 0, 0.87); border-radius: 4px; }
+.button-submit.focused { -webkit-transform: scale(1.03); background: #00b4f0; }
+.profileHeader { position: relative; height: 160px; margin: 30px 0 20px; }
+.profileImage { position: absolute; left: 0; top: 0; width: 160px; height: 160px; border-radius: 50%; background: transparent center center no-repeat; -webkit-background-size: cover; background-size: cover; text-align: center; }
+.profileImageIcon { font-size: 150px; line-height: 160px; color: #fff; }
+.profileName { position: absolute; left: 190px; top: 50px; font-size: 1.8em; }
+/* ---------- Вход / подключение (loginPage / addServer веба): h1 36px, кнопки raised во всю ширину 1080 ---------- */
+.standaloneForm { padding-top: 0; }
+.formHeading { text-align: center; margin: 36px 0 24px; }
+.formHeading.left { text-align: left; }
+.manualLoginForm-users { text-align: center; white-space: nowrap; margin: 0 0 10px; }
+.manualLoginForm-users .card { vertical-align: top; }
+.emby-button.formButton {
+	display: block; margin: 5px 0; padding: 18px 20px; line-height: 27px; text-align: center; font-weight: 600; border-radius: 4px;
+	background: #424242; color: rgba(255, 255, 255, 0.7); -webkit-transform: none;
+}
+.emby-button.formButton.button-submit { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.emby-button.formButton.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.03); }
+.emby-button.formButton.button-submit.focused { background: #00b4f0; }
+.prefsForm .emby-button.formButton { margin: 5px 0; }
+.quickConnectHint { text-align: center; margin: 0 0 30px; }
+.quickConnectCode { text-align: center; }
+
+/* «О медиаданных» */
+.mediaInfoStream { margin: 0 0 20px; }
+.mediaInfoStreamType { font-size: 1.17em; margin: 16px 0 6px; color: #fff; }
+.mediaInfoAttribute { line-height: 27px; }
+.mediaInfoLabel { font-weight: 600; }
+.itemBirthInfo { clear: both; margin: 0 0 14px; max-width: 822px; }
+.detailPagePrimaryContainer.metaPrimary { min-height: 0; }
+.metaPrimary + .detailPageSecondaryContainer { padding-top: 28px; }
+.sectionMoreButton { display: inline-block; vertical-align: middle; margin: 0 0 0 30px; padding: 6px 12px; font-size: 16px; font-weight: 600; line-height: 22px; border-radius: 4px; background: #424242; color: rgba(255, 255, 255, 0.7); }
+.sectionMoreButton.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); -webkit-transform: scale(1.2); }
+/* ссылки в itemDetailsGroup / тегах; фокус — как у button-link на ТВ */
+.textlink { display: inline-block; padding: 0 3px; margin: 0 -3px; border-radius: 3px; }
+.textlink.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.detailsGroupItem .content { white-space: normal; overflow: visible; }

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget>
+	<cpname>OrsayCast</cpname>
+	<cpauthjs></cpauthjs>
+	<ThumbIcon>img/icon_106x87.png</ThumbIcon>
+	<BigThumbIcon>img/icon_115x95.png</BigThumbIcon>
+	<ListIcon>img/icon_85x70.png</ListIcon>
+	<BigListIcon>img/icon_95x78.png</BigListIcon>
+	<category>lifestyle</category>
+	<autoUpdate>n</autoUpdate>
+	<ver>1.0.0</ver>
+	<mgrver></mgrver>
+	<fullwidget>y</fullwidget>
+	<type>user</type>
+	<srcctl>y</srcctl>
+	<ticker>n</ticker>
+	<childlock>n</childlock>
+	<videomute>n</videomute>
+	<dcont>y</dcont>
+	<movie>y</movie>
+	<network>y</network>
+	<widgetname>OrsayCast</widgetname>
+	<description>Jellyfin client for Samsung Orsay (2011-2014) Smart TVs, Jellyfin 12+</description>
+	<width>1280</width>
+	<height>720</height>
+	<author>
+		<name>OrsayCast</name>
+		<email></email>
+		<link></link>
+		<organization></organization>
+	</author>
+</widget>
