@@ -36,7 +36,7 @@ hand-written ES5 for WebKit 535 and video goes through the TV's own `SAMSUNG-INF
 - **People, studios and genres** pages with filmography.
 - **Search** with an on-screen keyboard (layouts follow the UI language).
 - **Player** with the jellyfin-web video OSD: seek, pause, skip lengths from your settings, audio/subtitle switching
-  on the fly, text subtitles drawn over the video without transcoding, quality selection, favorite, *Up next*,
+  on the fly, text subtitles drawn over the video without transcoding, quality selection (*Auto* measures the connection, like jellyfin-web), favorite, *Up next*,
   play queue, progress reporting, automatic fallback to transcoding.
 - **Settings** like jellyfin-web: Profile (change password), Quick Connect (authorize another device), Display, Home,
   Playback, Subtitles. Values are stored where jellyfin-web stores them (server display preferences, user
@@ -55,7 +55,7 @@ What plays directly and what is transcoded (F series limits):
 
 | | Direct | Transcoded |
 |---|---|---|
-| Video | H.264 BP/MP/HP up to 1080p, level ≤ 4.1, 8-bit, ≤ 30 fps above 720p; MPEG-4 ASP/Xvid ≤ 8 Mbps; MPEG-2; VC-1; VP8 | HEVC, 10-bit, 1080p50/60, anything over the limits |
+| Video | H.264 BP/MP/HP up to 1080p, level ≤ 4.1, ≤ 25 Mbps, 8-bit, ≤ 30 fps above 720p; MPEG-4 ASP/Xvid ≤ 8 Mbps; MPEG-2; VC-1; VP8 | HEVC, 10-bit, 1080p50/60, anything over the limits |
 | Audio | AAC, MP3, AC3, E-AC3, DTS core, Vorbis | FLAC, Opus, TrueHD, DTS-HD MA |
 | Container | MKV, MP4/MOV, TS/M2TS, AVI, WebM | — |
 | Subtitles | Text (SRT/ASS/VTT, embedded or external) — fetched as SRT and drawn by the client | Image-based (PGS, VobSub, DVB) are burned in |
@@ -78,6 +78,16 @@ and run it. One page opens in your browser (Ukrainian, Russian or English):
 
 On Linux, port 80 needs `sudo`. Without the page: `sudo ./orsaycast-installer-linux-amd64 -serve http://192.168.1.10:8096`.
 
+### Updating
+
+The TV does not replace an installed app on its own. To update:
+
+1. Close the old installer if it is still running (newer installers close it themselves).
+2. On the TV, delete OrsayCast, then switch the TV off and on again.
+3. Run the new installer and do *Start App Sync* again.
+
+The app version is shown at the bottom of *Settings*.
+
 ### Manually
 
 Any web server on port 80 works: put `OrsayCast_<version>.zip` from the release next to a `widgetlist.xml` like this
@@ -87,7 +97,7 @@ and point the TV to it (the server address is then entered on the TV at first st
 <?xml version="1.0" encoding="UTF-8"?>
 <rsp stat="ok"><list><widget id="OrsayCast"><title>OrsayCast</title>
 <compression size="ZIP_SIZE_IN_BYTES" type="zip"/>
-<download>http://YOUR_PC_IP/OrsayCast_1.0.0.zip</download></widget></list></rsp>
+<download>http://YOUR_PC_IP/OrsayCast_1.0.3.zip</download></widget></list></rsp>
 ```
 
 On an **F series** TV: *Menu → Smart Features → Samsung Account → Log in* with user **develop** (no password),

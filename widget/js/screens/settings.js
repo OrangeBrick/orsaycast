@@ -231,8 +231,33 @@ ProfileScreen.prototype.create = function (root) {
 /* Схемы страниц */
 var Prefs = {
 	// «Качество в домашней сети» / выбор качества в плеере — значения как в вебе
-	BITRATES: [120, 80, 60, 40, 20, 15, 10, 8, 6, 4, 3].map(function (m) { return { label: m + ' Mbps', value: m * 1000000 }; })
-		.concat([{ label: '1.5 Mbps', value: 1500000 }, { label: '720 kbps', value: 720000 }, { label: '420 kbps', value: 420000 }]),
+	/*
+	 * Качество как в вебе («Авто», «1080p - 20 Mbps»), но в пределах железа Orsay: по спецификации плеера Samsung
+	 * (Player Specification, SDK 4.5) H.264 BP/MP/HP — 1920x1080, до 30 к/с, до 25 Мбит/с, Level 4.1.
+	 * Сеть ТВ — Ethernet 100 Мбит или USB Wi-Fi n. Значения выше 25 (от прежних версий) приводятся к 25.
+	 */
+	BITRATES: [[25, '1080p'], [20, '1080p'], [15, '1080p'], [12, '1080p'], [10, '1080p'], [8, '720p'], [6, '720p'],
+		[4, '720p'], [3, '480p'], [1.5, '480p']].map(function (r) { return { label: r[1] + ' - ' + r[0] + ' Mbps', value: r[0] * 1000000 }; })
+		.concat([{ label: '480p - 720 kbps', value: 720000 }, { label: '360p - 420 kbps', value: 420000 }]),
+	MAX_BITRATE: 25000000,
+	/* выбранное значение: 0 — «Авто» */
+	maxBitrate: function () {
+		var v = Platform.Storage.get('maxBitrate', CONFIG.DEFAULT_MAX_BITRATE), list = Prefs.BITRATES;
+		if (!(v > 0)) { return 0; }
+		for (var i = 0; i < list.length; i++) { if (list[i].value <= v) { return list[i].value; } }
+		return list[list.length - 1].value;
+	},
+	/* «Авто (N Mbps)» + список; N — последний замер */
+	qualityOptions: function () {
+		var a = Api.autoBitrate && Math.min(Api.autoBitrate, Prefs.MAX_BITRATE);
+		return [{ label: S.Auto + (a ? ' (' + Math.round(a / 100000) / 10 + ' Mbps)' : ''), value: 0 }].concat(Prefs.BITRATES);
+	},
+	/* битрейт для запроса: выбранный или, при «Авто», замеренный */
+	resolveBitrate: function (cb) {
+		var v = Prefs.maxBitrate();
+		if (v) { cb(v); return; }
+		Api.detectBitrate(function (br) { cb(Math.min(br || CONFIG.FALLBACK_BITRATE, Prefs.MAX_BITRATE)); });
+	},
 	yn: function (getter, setter) { return { get: getter, set: setter }; },
 	local: function (name, def) {
 		return { get: function () { var v = UserSettings.get(name, false); return v === undefined ? def : v; }, set: function (v) { UserSettings.set(name, v, false); } };
@@ -371,7 +396,6 @@ var Prefs = {
 	playback: function () {
 		var channels = [{ label: S.Auto, value: '-1' }, { label: S.LabelSelectMono, value: '1' }, { label: S.LabelSelectStereo, value: '2' },
 			{ label: '5.1', value: '6' }, { label: '7.1', value: '8' }];
-		var rates = Prefs.BITRATES;
 		var secs = [5, 10, 15, 20, 25, 30].map(function (n) { return { label: fmt(S.ValueSeconds, n), value: String(n * 1000) }; });
 		var proto = [{ label: 'HTTP (TS)', value: 'http' }, { label: 'HLS', value: 'hls' }];
 		var area = [{ label: '960 × 540', value: '960' }, { label: '1280 × 720', value: '1280' }];
@@ -382,8 +406,8 @@ var Prefs = {
 				load: Prefs.cultures([{ label: S.AnyLanguage, value: '' }, { label: S.OriginalLanguage, value: 'OriginalLanguage' }]) }),
 			Prefs.f(Prefs.config('PlayDefaultAudioTrack', true), { check: true, label: S.LabelPlayDefaultAudioTrack }),
 			{ section: S.HeaderVideoQuality },
-			Prefs.f({ get: function () { return Platform.Storage.get('maxBitrate', CONFIG.DEFAULT_MAX_BITRATE); }, set: function (v) { Platform.Storage.set('maxBitrate', v); } },
-				{ select: true, label: S.LabelHomeNetworkQuality, options: rates }),
+			Prefs.f({ get: function () { return Prefs.maxBitrate(); }, set: function (v) { Platform.Storage.set('maxBitrate', v); } },
+				{ select: true, label: S.LabelHomeNetworkQuality, options: Prefs.qualityOptions() }),
 			{ section: S.TabAdvanced },
 			Prefs.f(Prefs.config('EnableNextEpisodeAutoPlay', true), { check: true, label: S.PlayNextEpisodeAutomatically }),
 			Prefs.f({ get: function () { return UserSettings.enableNextVideoInfoOverlay(); }, set: function (v) { UserSettings.set('enableNextVideoInfoOverlay', v, false); } },

@@ -214,7 +214,7 @@ var Api = {
 						{ Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '41', IsRequired: false },
 						// выше 720p декодер держит максимум 30 к/с — 1080p50/60 уйдёт в транскод
 						{ Condition: 'LessThanEqual', Property: 'VideoFramerate', Value: '30', IsRequired: false },
-						{ Condition: 'LessThanEqual', Property: 'VideoBitrate', Value: '30000000', IsRequired: false },
+						{ Condition: 'LessThanEqual', Property: 'VideoBitrate', Value: '25000000', IsRequired: false }, // Player Specification Samsung
 						{ Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
 						{ Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false },
 						{ Condition: 'NotEquals', Property: 'IsAnamorphic', Value: 'true', IsRequired: false }
@@ -245,9 +245,39 @@ var Api = {
 		};
 	},
 
+	/*
+	 * «Авто» как apiClient.detectBitrate jellyfin-web: качаем /Playback/BitrateTest (1 МБ, при быстрой сети ещё 4 МБ),
+	 * берём 70% от скорости. Результат держим час.
+	 */
+	autoBitrate: 0, autoBitrateAt: 0,
+	detectBitrate: function (cb) {
+		var self = this;
+		if (this.autoBitrate && Date.now() - this.autoBitrateAt < 3600000) { cb(this.autoBitrate); return; }
+		var test = function (size, next) {
+			var t0 = Date.now();
+			self.request('GET', '/Playback/BitrateTest', { Size: size }, null, function (err, data) {
+				var ms = Math.max(1, Date.now() - t0);
+				if (err) { next(0, ms); return; }
+				next(size * 8 * 1000 / ms, ms);
+			}, { json: false, timeout: 15000 });
+		};
+		var done = function (bps) {
+			var br = bps ? Math.round(bps * 0.7) : 0;
+			U.log('bitrate test', bps ? Math.round(bps / 1000) + ' kbps' : 'failed', '-> ' + br);
+			if (br) { self.autoBitrate = br; self.autoBitrateAt = Date.now(); }
+			cb(br);
+		};
+		test(1000000, function (bps, ms) {
+			if (bps && ms < 1500) { test(4000000, function (b2) { done(b2 || bps); }); } else { done(bps); }
+		});
+	},
+
 	playbackInfo: function (itemId, o, cb) {
+		var self = this;
+		Prefs.resolveBitrate(function (br) { self.playbackInfoWith(itemId, o, br, cb); });
+	},
+	playbackInfoWith: function (itemId, o, maxBr, cb) {
 		var st = Platform.Storage;
-		var maxBr = st.get('maxBitrate', CONFIG.DEFAULT_MAX_BITRATE);
 		var proto = Platform.isOrsay ? st.get('protocol', 'http') : 'hls'; // в браузере TS играет только hls.js
 		var body = {
 			UserId: this.userId,

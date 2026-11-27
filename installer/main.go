@@ -36,7 +36,7 @@ var widgetFS embed.FS
 //go:embed ui.html
 var uiHTML []byte
 
-var appVersion = "1.0.0"
+var appVersion = "1.0.3"
 
 // ---------- состояние ----------
 
@@ -558,6 +558,19 @@ func main() {
 
 	addr := fmt.Sprintf("127.0.0.1:%d", *uiPort)
 	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		// Уже запущен другой установщик (часто — прошлая версия, свёрнутая в окне). Он держит порт 80 и раздаёт
+		// телевизору старое приложение, поэтому просим его закрыться и занимаем его место.
+		fmt.Println("Another installer is running, asking it to quit...")
+		c := &http.Client{Timeout: 3 * time.Second}
+		if resp, e := c.Post("http://"+addr+"/api/quit", "application/json", nil); e == nil {
+			resp.Body.Close()
+		}
+		for i := 0; i < 25 && err != nil; i++ {
+			time.Sleep(200 * time.Millisecond)
+			ln, err = net.Listen("tcp", addr)
+		}
+	}
 	if err != nil {
 		fmt.Println("The installer is already running:", err)
 		if !*noBrowser {

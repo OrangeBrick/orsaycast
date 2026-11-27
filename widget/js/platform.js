@@ -14,7 +14,8 @@ var Platform = (function () {
 			BACK: 'KEY_RETURN', EXIT: 'KEY_EXIT', PLAY: 'KEY_PLAY', PAUSE: 'KEY_PAUSE', STOP: 'KEY_STOP',
 			FF: 'KEY_FF', RW: 'KEY_RW', RED: 'KEY_RED', GREEN: 'KEY_GREEN', YELLOW: 'KEY_YELLOW', BLUE: 'KEY_BLUE',
 			INFO: 'KEY_INFO', TOOLS: 'KEY_TOOLS', CH_UP: 'KEY_CH_UP', CH_DOWN: 'KEY_CH_DOWN',
-			NEXT: 'KEY_FF_', PREV: 'KEY_REWIND_'
+			NEXT: 'KEY_FF_', PREV: 'KEY_REWIND_',
+			VOL_UP: 'KEY_VOL_UP', VOL_DOWN: 'KEY_VOL_DOWN', MUTE: 'KEY_MUTE'
 		};
 		var k;
 		for (k in names) {
@@ -46,6 +47,8 @@ var Platform = (function () {
 		if (!isOrsay && e.key && e.key.length === 1 && !/[0-9]/.test(e.key)) { name = e.key === ' ' ? 'SPACE' : 'CHAR:' + e.key; }
 		if (!isOrsay && e.key === 'Backspace') { name = 'BACK'; }
 		if (!name) { return; }
+		// громкость обычно забирает сам ТВ; если кнопка всё же пришла к нам — меняем звук через аудиоплагин
+		if (name === 'VOL_UP' || name === 'VOL_DOWN' || name === 'MUTE') { volumeKey(name); return; }
 		var handled = keyHandler ? keyHandler(name, e) : false;
 		if (name === 'EXIT') {
 			// по гайдлайнам Samsung EXIT всегда закрывает приложение; как и старый клиент — явно через sendExitEvent
@@ -56,6 +59,39 @@ var Platform = (function () {
 		if (isOrsay) {
 			if (name === 'BACK' && handled !== 'exit') { try { widgetAPI.blockNavigation(e); } catch (x) { } }
 		} else if (e.preventDefault) { e.preventDefault(); }
+	}
+
+	/* ---------- Громкость ---------- */
+	/*
+	 * Громкость и «Без звука» отдаём телевизору (рисует свой OSD), как старый клиент: баннер громкости в NNavi +
+	 * unregistKey. Видеоплагин при старте потока это сбрасывает, поэтому повторяем после запуска каждого видео.
+	 */
+	function volumeToTv() {
+		if (!isOrsay) { return; }
+		try { nnavi.SetBannerState(1); } catch (e) { } // PL_NNAVI_STATE_BANNER_VOL
+		try {
+			pluginAPI.unregistKey(tvKey.KEY_VOL_UP);
+			pluginAPI.unregistKey(tvKey.KEY_VOL_DOWN);
+			pluginAPI.unregistKey(tvKey.KEY_MUTE);
+		} catch (e2) { U.log('unregist vol', e2); }
+	}
+	function showVolume(v) {
+		Ui.toast(' ' + v, 1500);
+		var t = U.$('toast');
+		t.insertBefore(icon('volume_up'), t.firstChild);
+	}
+	function volumeKey(name) {
+		var a = U.$('pluginObjectAudio');
+		try {
+			if (name === 'MUTE') {
+				var m = a.GetUserMute();
+				a.SetUserMute(m ? 0 : 1);
+				showVolume(m ? a.GetVolume() : 0);
+			} else {
+				a.SetVolumeWithKey(name === 'VOL_UP' ? 0 : 1); // PL_AUDIO_VOLUME_KEY_UP / DOWN
+				showVolume(a.GetVolume());
+			}
+		} catch (e) { U.log('volume err', e); }
 	}
 
 	/* ---------- Хранилище ---------- */
@@ -127,8 +163,8 @@ var Platform = (function () {
 			window.JFV_net = function () { cb.onError('network disconnected'); };
 			window.JFV_nf = function () { cb.onError('stream not found'); };
 			window.JFV_bs = function () { cb.onBuffering(true); };
-			window.JFV_bc = function () { cb.onBuffering(false); };
-			window.JFV_info = function () { OrsayVideo.fitArea(); cb.onReady(); };
+			window.JFV_bc = function () { volumeToTv(); cb.onBuffering(false); };
+			window.JFV_info = function () { OrsayVideo.fitArea(); volumeToTv(); cb.onReady(); };
 			try {
 				p.OnCurrentPlayTime = 'JFV_time';
 				p.OnRenderingComplete = 'JFV_end';
@@ -163,18 +199,23 @@ var Platform = (function () {
 		setDims: function (w, h) { this.dims = w && h ? [w, h] : null; },
 		play: function (url, startSec, isHls) {
 			var u = url + (isHls ? '|COMPONENT=HLS' : '');
-			try { this.plugin.Stop(); } catch (e) { }
+			// Stop() вплотную перед Play() иногда оставляет плагин без картинки (время идёт, кадр застывший) —
+			// останавливаем, только если ещё играет
+			if (!this.stopped) { try { this.plugin.Stop(); } catch (e) { } }
+			this.stopped = false;
 			try { this.plugin.SetDisplayArea(0, 0, Storage.get('videoArea', '960') === '1280' ? 1280 : 960, Storage.get('videoArea', '960') === '1280' ? 720 : 540); } catch (e1) { }
 			var ok;
 			try {
 				ok = startSec > 0 ? this.plugin.ResumePlay(u, Math.floor(startSec)) : this.plugin.Play(u);
 			} catch (e2) { ok = false; U.log('Play exception', e2); }
+			volumeToTv();
 			U.log('plugin play', ok, 'start=' + startSec, u.replace(/ApiKey=[^&|]+/, 'ApiKey=***'));
 			if (ok === false) { this.cb.onError('Play() returned false'); }
 		},
 		pause: function () { try { this.plugin.Pause(); } catch (e) { } },
 		resume: function () { try { this.plugin.Resume(); } catch (e) { } },
-		stop: function () { try { this.plugin.Stop(); } catch (e) { } },
+		stopped: true,
+		stop: function () { this.stopped = true; try { this.plugin.Stop(); } catch (e) { } },
 		jump: function (d) {
 			try { if (d > 0) { this.plugin.JumpForward(d); } else if (d < 0) { this.plugin.JumpBackward(-d); } } catch (e) { }
 		},
@@ -251,14 +292,10 @@ var Platform = (function () {
 				buildOrsayKeyMap();
 				try {
 					// TOOLS (и INFO) по умолчанию перехватывает ТВ — забираем себе, как старый клиент.
-					// Громкость отдаём телевизору — пусть рисует свой OSD.
 					pluginAPI.registKey(tvKey.KEY_TOOLS);
 					pluginAPI.registKey(tvKey.KEY_INFO);
-					pluginAPI.unregistKey(tvKey.KEY_VOL_UP);
-					pluginAPI.unregistKey(tvKey.KEY_VOL_DOWN);
-					pluginAPI.unregistKey(tvKey.KEY_MUTE);
 				} catch (e1) { U.log('regist keys', e1); }
-				try { nnavi.SetBannerState(1); } catch (e2) { }
+				volumeToTv();
 				var a = U.$('keyAnchor');
 				a.onkeydown = onKeyDown;
 				a.focus();

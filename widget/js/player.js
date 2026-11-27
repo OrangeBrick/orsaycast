@@ -62,6 +62,7 @@ var Player = {
 			var st = Api.streamUrl(item.Id, src, info.PlaySessionId, { startTicks: startTicks });
 			if (!st.url) { Ui.toast(S.playbackError, 5000); if (self.active) { self.stop(); } return; }
 			self.source = src;
+			self.url = st.url;
 			self.playSessionId = info.PlaySessionId;
 			self.mediaSourceId = src.Id;
 			self.method = st.method;
@@ -73,8 +74,10 @@ var Player = {
 			// прогрессивный транскод начинается с нужной точки сам — время плеера считаем от неё
 			self.offset = (self.method === 'Transcode' && !self.isHls) ? startSec : 0;
 			self.pos = startSec;
-			self.paused = false;
+			self.setPaused(false);
+			self.buffering = false;
 			self.lastReport = 0;
+			self.watch();
 			U.log('play', item.Name, self.method, (self.isHls ? 'hls ' : '') + st.url.replace(/ApiKey=[^&]+/, 'ApiKey=***'),
 				'container=' + src.Container, 'audio=' + self.audioIndex, 'sub=' + self.subIndex);
 			self.show();
@@ -119,6 +122,7 @@ var Player = {
 	/* ---------- колбэки видео ---------- */
 	onTime: function (t) {
 		if (!this.active) { return; }
+		if (t !== this.lastT) { this.lastT = t; this.progressAt = Date.now(); this.stallRetried = false; }
 		if (this.seekTarget !== null && this.seekTarget !== undefined) { return; }
 		this.pos = this.offset + t;
 		Subtitles.update(this.pos);
@@ -143,6 +147,15 @@ var Player = {
 	onError: function (msg) {
 		if (!this.active) { return; }
 		U.log('player error', msg, 'method=' + this.method, 'fallbackTried=' + this.forceTranscode);
+		// плагин часто рвёт соединение сразу после перемотки — один раз переоткрываем поток с той же точки
+		if (this.lastSeekAt && Date.now() - this.lastSeekAt < 20000 && !this.seekRetried) {
+			this.seekRetried = true;
+			U.log('reopen after seek at', this.pos);
+			if (this.method === 'Transcode') { Api.stopEncoding(this.playSessionId); }
+			Platform.Video.stop();
+			this.open(U.secToTicks(this.pos || 0));
+			return;
+		}
 		// как в jellyfin-web: при ошибке прямого воспроизведения пробуем через транскод
 		if (this.method !== 'Transcode' && !this.forceTranscode) {
 			this.forceTranscode = true;
@@ -153,8 +166,35 @@ var Player = {
 		Ui.toast(S.playbackError + ' (' + msg + ')', 6000);
 		this.stop();
 	},
-	onBuffering: function (on) { if (this.active) { U.toggleClass(U.$('spinner'), 'buffering', on); } },
+	onBuffering: function (on) { if (this.active) { this.buffering = on; U.toggleClass(U.$('spinner'), 'buffering', on); } },
 	onReady: function () { },
+
+	/*
+	 * Сторож: если сервер не отдал поток (например, ffmpeg упал), плагин Orsay часто молчит — чёрный экран без ошибки.
+	 * Нет движения времени STALL_MS → один раз переоткрываем с той же точки, потом показываем ошибку.
+	 */
+	STALL_MS: 45000,
+	watch: function () {
+		var self = this;
+		this.progressAt = Date.now();
+		this.lastT = null;
+		if (this.watchTimer) { return; }
+		this.watchTimer = setInterval(function () {
+			if (!self.active) { clearInterval(self.watchTimer); self.watchTimer = null; return; }
+			if (self.paused || Date.now() - self.progressAt < self.STALL_MS) { return; }
+			U.log('stall', 'pos=' + self.pos, 'method=' + self.method, 'retried=' + !!self.stallRetried);
+			if (!self.stallRetried) {
+				self.stallRetried = true;
+				if (self.method === 'Transcode') { Api.stopEncoding(self.playSessionId); }
+				Platform.Video.stop();
+				self.open(U.secToTicks(self.pos || 0));
+				self.progressAt = Date.now();
+				return;
+			}
+			Ui.toast(S.playbackError + ' (no data from server)', 6000);
+			self.stop();
+		}, 5000);
+	},
 
 	/* ---------- OSD ---------- */
 	show: function () {
@@ -296,10 +336,13 @@ var Player = {
 	},
 
 	/* ---------- управление ---------- */
+	setPaused: function (on) {
+		this.paused = on;
+		if (this.pauseBtn && this.pauseBtn.firstChild) { U.text(this.pauseBtn.firstChild, ICONS[on ? 'play_arrow' : 'pause']); }
+	},
 	togglePause: function () {
-		this.paused = !this.paused;
+		this.setPaused(!this.paused);
 		if (this.paused) { Platform.Video.pause(); } else { Platform.Video.resume(); }
-		if (this.pauseBtn) { U.text(this.pauseBtn.firstChild, ICONS[this.paused ? 'play_arrow' : 'pause']); }
 		Api.reportProgress(this.state({ EventName: this.paused ? 'Pause' : 'Unpause' }));
 		this.showOsd();
 	},
@@ -318,6 +361,11 @@ var Player = {
 		var target = this.seekTarget;
 		this.seekTimer = null;
 		if (target === null || target === undefined) { return; }
+		var delta = Math.round(target - this.pos), wasPaused = this.paused;
+		this.lastSeekAt = Date.now();
+		this.seekRetried = false;
+		// после перемотки плагин играет сам — кнопка должна показывать «Пауза», а не «Воспроизвести»
+		this.setPaused(false);
 		if (this.method === 'Transcode' && !this.isHls) {
 			// прогрессивный транскод не перематывается — перезапускаем поток с нужной точки
 			Api.stopEncoding(this.playSessionId);
@@ -325,11 +373,24 @@ var Player = {
 			this.seekTarget = null;
 			this.pos = target;
 			this.open(U.secToTicks(target));
-		} else {
-			Platform.Video.jump(Math.round(target - this.pos));
+			return;
+		} else if (Math.abs(delta) <= 60 && !this.buffering) {
+			// короткий шаг — JumpForward/Backward, как старый клиент
+			Platform.Video.jump(delta);
+			if (wasPaused) { Platform.Video.resume(); }
 			this.pos = target;
 			this.seekTarget = null;
+		} else {
+			// длинный прыжок ползунком (или во время буферизации) плагин переносит плохо — «connection failed».
+			// Как старый клиент: останавливаем и запускаем тот же файл с нужной секунды (ResumePlay)
+			Platform.Video.stop();
+			this.pos = target;
+			this.seekTarget = null;
+			Platform.Video.play(this.url, target, this.isHls);
+			Subtitles.update(target);
 		}
+		this.progressAt = Date.now();
+		Api.reportProgress(this.state({ EventName: 'TimeUpdate' }));
 		this.updateTime();
 	},
 
@@ -375,8 +436,8 @@ var Player = {
 
 	settingsMenu: function () {
 		var self = this, st = Platform.Storage;
-		var cur = st.get('maxBitrate', CONFIG.DEFAULT_MAX_BITRATE);
-		var opts = Prefs.BITRATES.map(function (b) { return { label: b.label, value: b.value, selected: b.value === cur }; });
+		var cur = Prefs.maxBitrate();
+		var opts = Prefs.qualityOptions().map(function (b) { return { label: b.label, value: b.value, selected: b.value === cur }; });
 		var m = this.method === 'Transcode' ? S.transcoding : (this.method === 'DirectStream' ? S.directStreaming : S.directPlaying);
 		Ui.menu(S.quality + ' · ' + m, opts, function (v) {
 			if (v === cur) { return; }
@@ -477,7 +538,7 @@ var Player = {
 			if (k === 'LEFT') { this.seekBy(-this.skipBack()); }
 			else if (k === 'RIGHT') { this.seekBy(this.skipFwd()); }
 			else if (k === 'DOWN') { this.zone = 'buttons'; this.paintFocus(); }
-			else if (k === 'ENTER') { this.togglePause(); }
+			else if (k === 'ENTER') { if (this.seekTimer) { clearTimeout(this.seekTimer); this.applySeek(); } else { this.togglePause(); } }
 			return true;
 		}
 		if (k === 'LEFT' && this.bi > 0) { this.bi--; this.paintFocus(); }
