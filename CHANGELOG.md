@@ -4,6 +4,17 @@ All notable changes to OrsayCast are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-06
+
+### Changed
+- Surround sound is kept when the video has to be transcoded. AC3, E-AC3, DTS and AAC tracks up to 5.1 are now copied
+  as is instead of being converted to AAC stereo. Other audio (TrueHD, 7.1, FLAC, Opus) becomes AC3 5.1, which the TV
+  can pass to a receiver or soundbar over optical. *Maximum allowed audio channels* in the settings still limits this.
+
+### Fixed
+- Interlaced broadcast recordings (H.264 1080i50) were transcoded because the server counts their field rate (50)
+  against the 30 fps limit. The limit now applies to progressive video only; the TV decodes 1080i itself.
+
 ## [1.0.3] - 2026-11-27
 
 First fixes after testing on a real F series TV (2013).

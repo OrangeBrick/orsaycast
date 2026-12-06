@@ -56,11 +56,12 @@ Samsung Smart TV на платформе Orsay: серии **D** (2011), **E** (
 | | Напрямую | Транскод |
 |---|---|---|
 | Видео | H.264 BP/MP/HP до 1080p, Level ≤ 4.1, ≤ 25 Мбит/с, 8 бит, ≤ 30 к/с выше 720p; MPEG-4 ASP/Xvid ≤ 8 Мбит/с; MPEG-2; VC-1; VP8 | HEVC, 10 бит, 1080p50/60, всё сверх лимитов |
-| Аудио | AAC, MP3, AC3, E-AC3, DTS Core, Vorbis | FLAC, Opus, TrueHD, DTS-HD MA |
+| Аудио | AAC, MP3, AC3, E-AC3, DTS (у DTS-HD играет ядро), Vorbis, до 5.1 | FLAC, Opus, TrueHD, 7.1 |
 | Контейнер | MKV, MP4/MOV, TS/M2TS, AVI, WebM | — |
 | Субтитры | Текстовые (SRT/ASS/VTT, встроенные и внешние): клиент берёт их как SRT и рисует сам | Графические (PGS, VobSub, DVB) вжигаются сервером |
 
-Транскод: H.264 + AAC стерео в MPEG-TS (по умолчанию прогрессивный HTTP, HLS — в настройках). На сервере лучше включить
+Транскод: H.264 в MPEG-TS (по умолчанию прогрессивный HTTP, HLS — в настройках). Звуковая дорожка остаётся оригинальной,
+если ТВ её понимает, остальное сервер кодирует в AC3 5.1 (по оптике уходит на ресивер). На сервере лучше включить
 аппаратное ускорение. В домашней сети используйте `http://`: современный TLS эти телевизоры не умеют.
 
 ## Установка
@@ -97,7 +98,7 @@ Samsung Smart TV на платформе Orsay: серии **D** (2011), **E** (
 <?xml version="1.0" encoding="UTF-8"?>
 <rsp stat="ok"><list><widget id="OrsayCast"><title>OrsayCast</title>
 <compression size="РАЗМЕР_ZIP_В_БАЙТАХ" type="zip"/>
-<download>http://IP_КОМПЬЮТЕРА/OrsayCast_1.0.3.zip</download></widget></list></rsp>
+<download>http://IP_КОМПЬЮТЕРА/OrsayCast_1.0.4.zip</download></widget></list></rsp>
 ```
 
 **F-серия**: MENU → «Функции Smart» → «Учётная запись Samsung» → «Вход», логин **develop** (без пароля), затем Smart Hub →

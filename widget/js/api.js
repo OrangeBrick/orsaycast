@@ -180,7 +180,7 @@ var Api = {
 	/* ---------- Воспроизведение ---------- */
 	/* Профиль возможностей телевизора F-серии (2013): H.264 до 1080p/L4.1 8 бит, AAC/MP3/AC3. HEVC/10-бит — в транскод. */
 	deviceProfile: function (protocol, maxBitrate, forceTranscode) {
-		// «Максимальное число разрешённых аудиоканалов»: Авто = стерео при транскоде, до 5.1 напрямую
+		// «Максимальное число разрешённых аудиоканалов»: Авто = до 5.1 и напрямую, и при транскоде
 		var ch = String(UserSettings.allowedAudioChannels());
 		var direct = forceTranscode ? [] : [
 			// По мануалу F-серии 2013: H.264 BP/MP/HP L4.1, MPEG-4 ASP/Xvid, MPEG-2, VC-1, VP8;
@@ -200,7 +200,9 @@ var Api = {
 			TranscodingProfiles: [
 				{
 					Container: 'ts', Type: 'Video', Protocol: protocol, Context: 'Streaming',
-					VideoCodec: 'h264', AudioCodec: 'aac,mp3', MaxAudioChannels: ch === '-1' ? '2' : ch,
+					// Звук стараемся оставить оригинальным: AC3/E-AC3/DTS/AAC до 5.1 сервер копирует как есть (DTS-HD — тоже, ТВ
+					// играет его DTS-ядро). Остальное (TrueHD, 7.1, FLAC, Opus) — в первый из списка, AC3 5.1: по оптике уходит на ресивер.
+					VideoCodec: 'h264', AudioCodec: 'ac3,eac3,dts,aac,mp3', MaxAudioChannels: ch === '-1' ? '6' : ch,
 					BreakOnNonKeyFrames: false, CopyTimestamps: false, EnableSubtitlesInManifest: false
 				}
 			],
@@ -212,13 +214,18 @@ var Api = {
 						{ Condition: 'LessThanEqual', Property: 'Width', Value: '1920', IsRequired: true },
 						{ Condition: 'LessThanEqual', Property: 'Height', Value: '1080', IsRequired: true },
 						{ Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '41', IsRequired: false },
-						// выше 720p декодер держит максимум 30 к/с — 1080p50/60 уйдёт в транскод
-						{ Condition: 'LessThanEqual', Property: 'VideoFramerate', Value: '30', IsRequired: false },
 						{ Condition: 'LessThanEqual', Property: 'VideoBitrate', Value: '25000000', IsRequired: false }, // Player Specification Samsung
 						{ Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
 						{ Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false },
 						{ Condition: 'NotEquals', Property: 'IsAnamorphic', Value: 'true', IsRequired: false }
 					]
+				},
+				{
+					// Прогрессивное выше 30 к/с (1080p50/60) декодер не тянет — в транскод. Чересстрочное (эфирное 1080i50,
+					// Jellyfin считает его частотой полей = 50) ТВ декодирует сам, поэтому условие только для прогрессивного.
+					Type: 'Video', Codec: 'h264',
+					ApplyConditions: [{ Condition: 'NotEquals', Property: 'IsInterlaced', Value: 'true', IsRequired: false }],
+					Conditions: [{ Condition: 'LessThanEqual', Property: 'VideoFramerate', Value: '30', IsRequired: false }]
 				},
 				{
 					Type: 'Video', Codec: 'mpeg4',

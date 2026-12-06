@@ -56,11 +56,12 @@ What plays directly and what is transcoded (F series limits):
 | | Direct | Transcoded |
 |---|---|---|
 | Video | H.264 BP/MP/HP up to 1080p, level ≤ 4.1, ≤ 25 Mbps, 8-bit, ≤ 30 fps above 720p; MPEG-4 ASP/Xvid ≤ 8 Mbps; MPEG-2; VC-1; VP8 | HEVC, 10-bit, 1080p50/60, anything over the limits |
-| Audio | AAC, MP3, AC3, E-AC3, DTS core, Vorbis | FLAC, Opus, TrueHD, DTS-HD MA |
+| Audio | AAC, MP3, AC3, E-AC3, DTS (DTS-HD plays its core), Vorbis, up to 5.1 | FLAC, Opus, TrueHD, 7.1 |
 | Container | MKV, MP4/MOV, TS/M2TS, AVI, WebM | — |
 | Subtitles | Text (SRT/ASS/VTT, embedded or external) — fetched as SRT and drawn by the client | Image-based (PGS, VobSub, DVB) are burned in |
 
-Transcoding produces H.264 + AAC stereo in MPEG-TS (progressive HTTP by default, HLS optional). Hardware
+Transcoding produces H.264 in MPEG-TS (progressive HTTP by default, HLS optional). The original audio track is kept
+when the TV can play it; other audio becomes AC3 5.1, which the TV passes to a receiver over optical. Hardware
 transcoding on the server is recommended. Use plain `http://` in your LAN: these TVs cannot negotiate modern TLS.
 
 ## Install
@@ -97,7 +98,7 @@ and point the TV to it (the server address is then entered on the TV at first st
 <?xml version="1.0" encoding="UTF-8"?>
 <rsp stat="ok"><list><widget id="OrsayCast"><title>OrsayCast</title>
 <compression size="ZIP_SIZE_IN_BYTES" type="zip"/>
-<download>http://YOUR_PC_IP/OrsayCast_1.0.3.zip</download></widget></list></rsp>
+<download>http://YOUR_PC_IP/OrsayCast_1.0.4.zip</download></widget></list></rsp>
 ```
 
 On an **F series** TV: *Menu → Smart Features → Samsung Account → Log in* with user **develop** (no password),

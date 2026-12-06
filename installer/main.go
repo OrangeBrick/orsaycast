@@ -36,7 +36,7 @@ var widgetFS embed.FS
 //go:embed ui.html
 var uiHTML []byte
 
-var appVersion = "1.0.3"
+var appVersion = "1.0.4"
 
 // ---------- состояние ----------
 

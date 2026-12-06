@@ -1,7 +1,7 @@
 /* Настройки по умолчанию. Можно вшить адрес сервера, чтобы другу не пришлось его вводить пультом. */
 var CONFIG = {
 	APP_NAME: 'OrsayCast',
-	APP_VERSION: '1.0.3',
+	APP_VERSION: '1.0.4',
 	DEVICE_NAME: 'Samsung Orsay TV',
 	// Например: 'http://192.168.1.10:8096' или 'https://jf.example.com'. Пусто — спросит при первом запуске.
 	DEFAULT_SERVER: '',
