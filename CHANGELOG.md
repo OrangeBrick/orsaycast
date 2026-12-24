@@ -4,6 +4,13 @@ All notable changes to OrsayCast are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Music: library tabs (albums, artists, songs, favorites, genres), album and audio playlist pages, music in search and
+  home favorites, and an audio player with queue, shuffle and repeat. MP3 plays directly, other formats are transcoded
+  to MP3.
+
 ## [1.0.4] - 2026-12-06
 
 ### Changed

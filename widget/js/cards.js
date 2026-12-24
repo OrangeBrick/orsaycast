@@ -65,6 +65,10 @@ var Cards = {
 				if (item.Status === 'Continuing') { s = fmt(S.seriesPresent, s); }
 				else if (item.EndDate && item.EndDate.substr(0, 4) !== s) { s += ' - ' + item.EndDate.substr(0, 4); }
 			}
+		} else if (item.Type === 'MusicAlbum') {
+			s = item.AlbumArtist || '';
+		} else if (item.Type === 'Audio') {
+			s = Music.artist(item);
 		} else if (item.Type === 'Season') {
 			// как cardBuilder: с showParentTitle сначала сериал, потом сезон
 			if (opts.showParentTitle === true && item.SeriesName) { t = item.SeriesName; s = item.Name || ''; }
@@ -107,7 +111,7 @@ var Cards = {
 
 		var ud = item.UserData || {};
 		var ind = U.el('div', 'cardIndicators');
-		if (ud.Played && item.Type !== 'CollectionFolder' && item.Type !== 'UserView') {
+		if (ud.Played && item.Type !== 'Audio' && item.Type !== 'MusicAlbum' && item.Type !== 'MusicArtist' && item.Type !== 'CollectionFolder' && item.Type !== 'UserView') {
 			var pi = U.el('div', 'indicator playedIndicator'); pi.appendChild(icon('check', 'indicatorIcon')); ind.appendChild(pi);
 		} else if (ud.UnplayedItemCount && (item.Type === 'Series' || item.Type === 'Season' || item.Type === 'BoxSet')) {
 			ind.appendChild(U.el('div', 'indicator countIndicator', String(ud.UnplayedItemCount)));
@@ -326,6 +330,7 @@ var Grid = {
 			current: function () { return items[idx]; },
 			total: function () { return total; },
 			count: function () { return items.length; },
+			items: function () { return items; },
 			onKey: function (k) {
 				if (!items.length) { return false; }
 				switch (k) {

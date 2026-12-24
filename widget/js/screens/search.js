@@ -109,7 +109,10 @@ SearchScreen.prototype.search = function (q, focusResults) {
 		{ title: S.shows, types: 'Series', shape: 'portrait' },
 		{ title: S.episodes, types: 'Episode', shape: 'backdrop' },
 		{ title: S.people, items: [], shape: 'portrait', people: true },
-		{ title: S.collections, types: 'BoxSet', shape: 'portrait' }
+		{ title: S.collections, types: 'BoxSet', shape: 'portrait' },
+		{ title: Music.t('artists'), types: 'MusicArtist', shape: 'square', cardOpts: { noSecondary: true } },
+		{ title: Music.t('albums'), types: 'MusicAlbum', shape: 'square' },
+		{ title: Music.t('songs'), types: 'Audio', shape: 'square' }
 	];
 	var pending = defs.length;
 	var fin = function () {
@@ -118,7 +121,7 @@ SearchScreen.prototype.search = function (q, focusResults) {
 		Ui.spinner(false);
 		var box = U.el('div', 'searchResults padded-top');
 		self.content.appendChild(box);
-		self.rows = RowList.create(box, defs, { page: self.page, onSelect: function (it) { App.openItem(it); } });
+		self.rows = RowList.create(box, defs, { page: self.page, onSelect: function (it, row) { if (Music.isAudio(it)) { Music.play(row.items, row.items.indexOf(it)); } else { App.openItem(it); } } });
 		self.rows.focus(false);
 		if (self.rows.isEmpty()) {
 			self.rows = null;

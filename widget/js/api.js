@@ -189,15 +189,18 @@ var Api = {
 			{ Container: 'mkv', Type: 'Video', VideoCodec: 'h264,mpeg4,mpeg2video,vc1', AudioCodec: 'aac,mp3,ac3,eac3,dts,vorbis' },
 			{ Container: 'ts,mpegts,m2ts', Type: 'Video', VideoCodec: 'h264,mpeg2video,vc1', AudioCodec: 'aac,mp3,ac3,eac3,dts' },
 			{ Container: 'avi', Type: 'Video', VideoCodec: 'mpeg4,h264', AudioCodec: 'mp3,ac3,dts' },
-			{ Container: 'webm', Type: 'Video', VideoCodec: 'vp8', AudioCodec: 'vorbis' }
+			{ Container: 'webm', Type: 'Video', VideoCodec: 'vp8', AudioCodec: 'vorbis' },
+			{ Container: 'mp3', Type: 'Audio', AudioCodec: 'mp3' }
 		];
 		return {
 			Name: 'Samsung Orsay',
 			MaxStreamingBitrate: maxBitrate,
 			MaxStaticBitrate: maxBitrate,
-			MusicStreamingTranscodingBitrate: 192000,
+			MusicStreamingTranscodingBitrate: 320000,
 			DirectPlayProfiles: direct,
 			TranscodingProfiles: [
+				// music: everything except MP3 (FLAC, Opus, AAC ...) becomes MP3 320k over plain HTTP
+				{ Container: 'mp3', Type: 'Audio', AudioCodec: 'mp3', Protocol: 'http', Context: 'Streaming', MaxAudioChannels: '2' },
 				{
 					Container: 'ts', Type: 'Video', Protocol: protocol, Context: 'Streaming',
 					// Звук стараемся оставить оригинальным: AC3/E-AC3/DTS/AAC до 5.1 сервер копирует как есть (DTS-HD — тоже, ТВ
@@ -310,7 +313,7 @@ var Api = {
 		var url, method, isHls = false;
 		if (source.SupportsDirectPlay || source.SupportsDirectStream) {
 			method = source.SupportsDirectPlay ? 'DirectPlay' : 'DirectStream';
-			url = this.server + '/Videos/' + itemId + '/stream?' + U.query({
+			url = this.server + (o.audio ? '/Audio/' : '/Videos/') + itemId + '/stream?' + U.query({
 				Static: 'true', MediaSourceId: source.Id, PlaySessionId: playSessionId, DeviceId: this.deviceId,
 				Tag: source.ETag, ApiKey: this.token
 			});

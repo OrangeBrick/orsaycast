@@ -482,3 +482,27 @@ body.desktop { margin: 0; }
 .textlink { display: inline-block; padding: 0 3px; margin: 0 -3px; border-radius: 3px; }
 .textlink.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
 .detailsGroupItem .content { white-space: normal; overflow: visible; }
+
+/* ---------- Music ---------- */
+.musicCover { position: absolute; left: 64px; top: 97px; width: 280px; height: 280px; border-radius: 4px; overflow: hidden; }
+.musicMain { margin: 10px 43px 60px 385px; }
+.musicInfo { color: rgba(255, 255, 255, 0.7); height: 32px; line-height: 32px; white-space: nowrap; overflow: hidden; }
+.musicDisc { color: #00a4dc; font-weight: 600; height: 44px; line-height: 44px; padding-left: 14px; }
+.musicTrack { position: relative; height: 48px; line-height: 48px; border-radius: 4px; }
+.musicTrack.focused { background: #00a4dc; color: rgba(0, 0, 0, 0.87); }
+.musicNo { position: absolute; left: 0; width: 50px; text-align: right; opacity: 0.7; }
+.musicName { position: absolute; left: 70px; right: 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.musicSub { opacity: 0.65; font-size: 0.85em; }
+.musicLen { position: absolute; right: 14px; opacity: 0.7; }
+body.playingAudio #osd { background: #101010; }
+body.playingAudio .videoOsdBottom { background: none; }
+.nowPlaying { position: absolute; left: 100px; top: 120px; width: 1080px; height: 340px; }
+.nowPlayingCover { position: absolute; left: 0; top: 0; width: 340px; height: 340px; border-radius: 4px; overflow: hidden; }
+.nowPlayingText { position: absolute; left: 390px; right: 0; top: 40px; }
+.nowPlayingText div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowPlayingTitle { font-size: 1.8em; font-weight: 600; height: 52px; line-height: 52px; }
+.nowPlayingArtist { font-size: 1.25em; height: 44px; line-height: 44px; }
+.nowPlayingAlbum, .nowPlayingNext { color: rgba(255, 255, 255, 0.7); height: 36px; line-height: 36px; }
+.nowPlayingNext { margin-top: 50px; }
+.videoOsdBottom .repeatOn { color: #00a4dc; }
+.repeatMark { font-size: 16px; vertical-align: 10px; }

@@ -192,7 +192,9 @@ HomeScreen.prototype.loadFavorites = function (done) {
 		{ title: S.movies, types: 'Movie', shape: 'portrait' },
 		{ title: S.shows, types: 'Series', shape: 'portrait' },
 		{ title: S.episodes, types: 'Episode', shape: 'backdrop' },
-		{ title: S.collections, types: 'BoxSet', shape: 'portrait' }
+		{ title: S.collections, types: 'BoxSet', shape: 'portrait' },
+		{ title: Music.t('albums'), types: 'MusicAlbum', shape: 'square' },
+		{ title: Music.t('songs'), types: 'Audio', shape: 'square' }
 	];
 	var pending = defs.length;
 	defs.forEach(function (d) {
@@ -211,7 +213,7 @@ HomeScreen.prototype.build = function (rows) {
 	U.clear(this.content);
 	this.rows = RowList.create(this.content, rows, {
 		page: this.page,
-		onSelect: function (item) { App.openItem(item); }
+		onSelect: function (item, row) { if (Music.isAudio(item)) { Music.play(row.items, row.items.indexOf(item)); } else { App.openItem(item); } }
 	});
 	if (this.rows.isEmpty()) { this.content.appendChild(U.el('div', 'noItemsMessage', S.noItems)); this.setZone('nav'); }
 	else { this.setZone(this.zone === 'nav' ? 'nav' : 'rows'); }

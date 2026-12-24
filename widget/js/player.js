@@ -11,7 +11,7 @@ var Player = {
 	skipFwd: function () { return UserSettings.skipForwardLength() / 1000; },
 
 	isPlayable: function (it) {
-		return it && (it.Type === 'Movie' || it.Type === 'Episode' || it.Type === 'Video' || it.Type === 'MusicVideo' || it.Type === 'Trailer');
+		return it && (it.Type === 'Movie' || it.Type === 'Episode' || it.Type === 'Video' || it.Type === 'MusicVideo' || it.Type === 'Trailer' || it.Type === 'Audio');
 	},
 
 	/* ---------- запуск ---------- */
@@ -21,6 +21,8 @@ var Player = {
 		if (this.active) { this.stop(true); }
 		var startTicks = o.startTicks !== undefined ? o.startTicks : ((item.UserData || {}).PlaybackPositionTicks || 0);
 		this.item = item;
+		this.isAudio = Music.isAudio(item);
+		this.bi = this.isAudio ? 2 : 1;
 		this.next = null;
 		this.audioIndex = o.audioIndex;
 		this.subIndex = o.subtitleIndex;
@@ -43,13 +45,14 @@ var Player = {
 	},
 
 	open: function (startTicks) {
-		var self = this, item = this.item;
+		var self = this, item = this.item, openId = this.openId = (this.openId || 0) + 1;
 		Ui.spinner(true);
 		Api.playbackInfo(item.Id, {
 			startTicks: startTicks, audioIndex: this.audioIndex, subtitleIndex: this.subIndex,
 			forceTranscode: this.forceTranscode, mediaSourceId: this.mediaSourceId
 		}, function (err, info) {
 			Ui.spinner(false);
+			if (openId !== self.openId) { return; } // stopped or skipped meanwhile
 			if (err || !info || !info.MediaSources || !info.MediaSources.length) {
 				var why = err ? err.message : (info && info.ErrorCode) || '';
 				U.log('PlaybackInfo failed', why);
@@ -59,7 +62,7 @@ var Player = {
 			}
 			if (info.ErrorCode) { Ui.toast(S.playbackError + ': ' + info.ErrorCode, 5000); if (self.active) { self.stop(); } return; }
 			var src = info.MediaSources[0];
-			var st = Api.streamUrl(item.Id, src, info.PlaySessionId, { startTicks: startTicks });
+			var st = Api.streamUrl(item.Id, src, info.PlaySessionId, { startTicks: startTicks, audio: self.isAudio });
 			if (!st.url) { Ui.toast(S.playbackError, 5000); if (self.active) { self.stop(); } return; }
 			self.source = src;
 			self.url = st.url;
@@ -132,6 +135,12 @@ var Player = {
 	},
 	onEnd: function () {
 		if (!this.active) { return; }
+		if (this.isAudio) {
+			if (this.repeat === 'one') { this.switchTo(this.queueIndex); }
+			else if (this.nextIndex() >= 0) { this.switchTo(this.nextIndex()); }
+			else { this.pos = this.duration || this.pos; this.stop(); }
+			return;
+		}
 		var next = this.next;
 		// конец потока ≠ конец фильма (транскод мог оборваться) — следующий эпизод предлагаем только у самого конца
 		var nearEnd = !this.duration || this.pos >= this.duration * 0.85;
@@ -200,6 +209,7 @@ var Player = {
 	show: function () {
 		if (this.active) { this.renderInfo(); return; }
 		this.active = true;
+		U.toggleClass(document.body, 'playingAudio', this.isAudio);
 		U.addClass(document.body, 'playing');
 		Platform.Video.show(true);
 		Platform.screenSaver(false);
@@ -221,6 +231,8 @@ var Player = {
 		this.clockEl = U.el('div', 'osdClock');
 		head.appendChild(this.clockEl);
 		osd.appendChild(head);
+		this.nowEl = null;
+		if (this.isAudio) { this.nowEl = U.el('div', 'nowPlaying'); osd.appendChild(this.nowEl); }
 		// низ: videoOsdBottom — позиция, полоса, оставшееся время; ниже кнопки
 		var bottom = U.el('div', 'videoOsdBottom');
 		var ctl = U.el('div', 'osdControls');
@@ -249,6 +261,7 @@ var Player = {
 	renderInfo: function () {
 		var it = this.item;
 		if (!this.titleEl) { return; }
+		if (this.isAudio) { this.renderNow(); this.updateTime(); return; }
 		var t = it.Name || '';
 		if (it.Type === 'Episode') {
 			t = (it.SeriesName ? it.SeriesName + ' - ' : '') + (it.ParentIndexNumber !== undefined ? 'S' + it.ParentIndexNumber + ':E' + it.IndexNumber + ' - ' : '') + it.Name;
@@ -262,6 +275,7 @@ var Player = {
 		if (!this.btnRow) { return; }
 		U.clear(this.btnRow);
 		this.buttons = [];
+		if (this.isAudio) { this.renderAudioButtons(); return; }
 		var add = function (ic, fn, cls, parent) {
 			var b = U.el('div', 'paper-icon-button-light' + (cls ? ' ' + cls : ''));
 			var i = icon(ic);
@@ -327,11 +341,104 @@ var Player = {
 		this.osdTimer = setTimeout(function () { if (!self.paused && !Ui.modal) { self.hideOsd(); } }, this.OSD_TIMEOUT);
 	},
 	hideOsd: function () {
-		if (!this.osd) { return; }
+		if (!this.osd || this.isAudio) { return; }
 		U.addClass(this.osd, 'osd-hidden');
 		U.removeClass(U.$('subtitles'), 'raised');
 		this.osdVisible = false;
 		this.zone = 'buttons';
+		this.paintFocus();
+	},
+
+	/* ---------- audio mode (music) ---------- */
+	repeat: 'none',
+	nextIndex: function () {
+		var n = (this.queue || []).length;
+		if (this.queueIndex + 1 < n) { return this.queueIndex + 1; }
+		return this.repeat === 'all' && n ? 0 : -1;
+	},
+	/* change track without closing the player */
+	switchTo: function (i) {
+		var item = this.queue && this.queue[i];
+		if (!item) { return; }
+		Api.reportStop(this.state());
+		if (this.method === 'Transcode') { Api.stopEncoding(this.playSessionId); }
+		if (this.seekTimer) { clearTimeout(this.seekTimer); this.seekTimer = null; }
+		this.seekTarget = null; this.lastSeekAt = 0; this.seekRetried = false; this.stallRetried = false;
+		Platform.Video.stop();
+		this.queueIndex = i; this.item = item; this.next = this.queue[i + 1] || null;
+		this.audioIndex = undefined; this.subIndex = undefined; this.forceTranscode = false;
+		this.mediaSourceId = null; this.source = null; this.playSessionId = null; this.method = null;
+		this.pos = 0; this.offset = 0; this.duration = U.ticksToSec(item.RunTimeTicks);
+		this.progressAt = Date.now();
+		this.setPaused(false);
+		this.renderInfo();
+		this.renderButtons();
+		this.open(0);
+	},
+	skip: function (d) {
+		if (d < 0) {
+			if ((this.pos || 0) > 5 || this.queueIndex === 0) { this.switchTo(this.queueIndex); } else { this.switchTo(this.queueIndex - 1); }
+			return;
+		}
+		if (this.nextIndex() >= 0) { this.switchTo(this.nextIndex()); }
+	},
+	renderNow: function () {
+		var it = this.item, box = this.nowEl, n = (this.queue || []).length;
+		if (!box) { return; }
+		U.text(this.titleEl, n > 1 ? fmt(Music.t('trackOf'), this.queueIndex + 1, n) : '');
+		if (box._id === it.Id + '/' + this.queueIndex + this.repeat) { return; }
+		box._id = it.Id + '/' + this.queueIndex + this.repeat;
+		U.clear(box);
+		var c = U.el('div', 'nowPlayingCover cardImageContainer');
+		c.style.backgroundColor = Cards.hashColor(it.Album || it.Name);
+		c.appendChild(icon('music_note', 'cardImageIcon'));
+		var src = Api.cardImage(it, 'square', 340);
+		if (src) {
+			var im = document.createElement('img');
+			im.className = 'cardImage'; im.style.width = '340px'; im.style.height = '340px';
+			im.setAttribute('data-src', src);
+			c.appendChild(im); Ui.loadImg(im);
+		}
+		box.appendChild(c);
+		var t = U.el('div', 'nowPlayingText');
+		t.appendChild(U.el('div', 'nowPlayingTitle', it.Name));
+		t.appendChild(U.el('div', 'nowPlayingArtist', Music.artist(it)));
+		t.appendChild(U.el('div', 'nowPlayingAlbum', (it.Album || '') + (it.ProductionYear ? ' (' + it.ProductionYear + ')' : '')));
+		var nx = this.nextIndex();
+		if (nx >= 0 && n > 1) { t.appendChild(U.el('div', 'nowPlayingNext', fmt(Music.t('upNext'), this.queue[nx].Name))); }
+		box.appendChild(t);
+	},
+	renderAudioButtons: function () {
+		var self = this, left = U.el('div', 'osdButtonsLeft'), right = U.el('div', 'osdButtonsRight');
+		this.btnRow.appendChild(left); this.btnRow.appendChild(right);
+		this.endsEl = null;
+		var add = function (parent, ic, fn, cls) {
+			var b = U.el('div', 'paper-icon-button-light' + (cls ? ' ' + cls : ''));
+			b.appendChild(icon(ic));
+			parent.appendChild(b);
+			self.buttons.push({ el: b, fn: fn });
+			return b;
+		};
+		add(left, 'skip_previous', function () { self.skip(-1); });
+		add(left, 'fast_rewind', function () { self.seekBy(-self.skipBack()); });
+		this.pauseBtn = add(left, this.paused ? 'play_arrow' : 'pause', function () { self.togglePause(); });
+		add(left, 'fast_forward', function () { self.seekBy(self.skipFwd()); });
+		add(left, 'skip_next', function () { self.skip(1); });
+		var rp = add(right, 'autorenew', function () {
+			self.repeat = { none: 'all', all: 'one', one: 'none' }[self.repeat];
+			Ui.toast(Music.t({ none: 'repeatNone', all: 'repeatAll', one: 'repeatOne' }[self.repeat]), 1500);
+			self.renderButtons(); self.renderInfo();
+		}, this.repeat !== 'none' ? 'repeatOn' : '');
+		if (this.repeat === 'one') { rp.appendChild(U.el('span', 'repeatMark', '1')); }
+		var item = this.item, ud = item.UserData || (item.UserData = {});
+		var fav = add(right, 'favorite', function () {
+			var on = !ud.IsFavorite;
+			Api.setFavorite(item.Id, on, function (err) {
+				if (err) { Ui.error(err); return; }
+				ud.IsFavorite = on; App.dataVersion++; U.toggleClass(fav, 'ratingbutton-icon-withrating', on);
+			});
+		}, ud.IsFavorite ? 'ratingbutton-icon-withrating' : '');
+		if (this.bi >= this.buttons.length) { this.bi = 2; }
 		this.paintFocus();
 	},
 
@@ -447,6 +554,7 @@ var Player = {
 	},
 
 	stop: function (silent) {
+		this.openId = (this.openId || 0) + 1;
 		if (!this.active) { return; }
 		this.active = false;
 		if (this.seekTimer) { clearTimeout(this.seekTimer); this.seekTimer = null; }
@@ -459,6 +567,8 @@ var Player = {
 		if (this.method === 'Transcode') { Api.stopEncoding(this.playSessionId); }
 		Platform.screenSaver(true);
 		U.removeClass(document.body, 'playing');
+		U.removeClass(document.body, 'playingAudio');
+		this.nowEl = null; this.endsEl = null;
 		U.clear(U.$('osd'));
 		U.removeClass(U.$('spinner'), 'buffering');
 		this.osd = null; this.startEl = null; this.titleEl = null; this.btnRow = null;
@@ -515,6 +625,12 @@ var Player = {
 
 	onKey: function (k) {
 		if (!this.active) { return false; }
+		if (this.isAudio) {
+			if (k === 'NEXT' || k === 'CH_UP') { this.skip(1); return true; }
+			if (k === 'PREV' || k === 'CH_DOWN') { this.skip(-1); return true; }
+			if (k === 'BACK') { this.stop(); return true; }
+			if (k === 'INFO') { return true; }
+		}
 		if (k === 'STOP') { this.stop(); return true; }
 		if (k === 'PLAY') { if (this.paused) { this.togglePause(); } return true; }
 		if (k === 'PAUSE') { if (!this.paused) { this.togglePause(); } return true; }
