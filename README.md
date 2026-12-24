@@ -38,12 +38,14 @@ hand-written ES5 for WebKit 535 and video goes through the TV's own `SAMSUNG-INF
 - **Player** with the jellyfin-web video OSD: seek, pause, skip lengths from your settings, audio/subtitle switching
   on the fly, text subtitles drawn over the video without transcoding, quality selection (*Auto* measures the connection, like jellyfin-web), favorite, *Up next*,
   play queue, progress reporting, automatic fallback to transcoding.
+- **Music**: albums, artists, songs, favorites and genres, album and audio playlist pages, shuffle, repeat and a play
+  queue. MP3 plays directly, other formats are transcoded to MP3 by the server.
 - **Settings** like jellyfin-web: Profile (change password), Quick Connect (authorize another device), Display, Home,
   Playback, Subtitles. Values are stored where jellyfin-web stores them (server display preferences, user
   configuration, or locally), so settings made in the browser apply on the TV too.
 - **53 languages** generated from jellyfin-web translations (Latin, Cyrillic and Greek scripts), with an *Auto* option.
 
-Not yet: music, photos, Live TV, books, SyncPlay, remote control, CJK/RTL languages.
+Not yet: background music playback, photos, Live TV, books, SyncPlay, remote control, CJK/RTL languages.
 
 ## Supported TVs
 

@@ -20,7 +20,8 @@ LibraryScreen.prototype.create = function (root, params) {
 	var pid = it.Id;
 	var tabs;
 	if (params.query) {
-		tabs = [{ make: function () { return new GridView({ id: 'q_' + (params.key || pid), query: params.query, shape: params.shape || 'portrait', alpha: true, play: true, sort: true, filter: true }); } }];
+		tabs = [{ make: function () { var mus = Music.isMusicQuery(params.query);
+			return new GridView({ id: 'q_' + (params.key || pid), query: params.query, shape: mus ? 'square' : params.shape || 'portrait', alpha: true, play: true, sort: true, filter: !mus, noView: mus, sorts: mus ? Music.SORTS : null }); } }];
 	} else if (ct === 'movies') {
 		tabs = [
 			{ label: S.movies, make: function () { return new GridView({ id: pid, query: { parentId: pid, includeItemTypes: 'Movie', recursive: true }, alpha: true, play: true, sort: true, filter: true }); } },
@@ -48,6 +49,8 @@ LibraryScreen.prototype.create = function (root, params) {
 					cardOpts: { showParentTitle: true, inheritThumb: false }, sorts: LibraryScreen.EPISODE_SORTS });
 			} }
 		];
+	} else if (ct === 'music') {
+		tabs = Music.tabs(pid);
 	} else {
 		// папки, коллекции, плейлисты, музыка/видео без своей разметки — одна сетка
 		var q = { parentId: pid };
@@ -123,7 +126,7 @@ LibraryScreen.prototype.onKey = function (k) {
 
 /* Отдельная сетка по запросу (жанр, студия) */
 LibraryScreen.openQuery = function (title, query, shape) {
-	Ui.push(new LibraryScreen(), { title: title, query: query, shape: shape, key: (query.genreIds || query.studioIds || title) });
+	Ui.push(new LibraryScreen(), { title: title, query: query, shape: shape, key: (query.genreIds || query.studioIds || query.artistIds || title) });
 };
 
 /* ---------- сортировки (getSortMenuOptions веба) ---------- */
@@ -283,7 +286,7 @@ GridView.prototype.buildToolbar = function (total) {
 		add('play_arrow', 'btnPlay', function () { self.playAll(false); });
 		add('shuffle', 'btnShuffle', function () { self.playAll(true); });
 	}
-	add('view_comfy', 'btnSelectView', function () { self.pickView(); });
+	if (!o.noView) { add('view_comfy', 'btnSelectView', function () { self.pickView(); }); }
 	if (o.sort) { add('sort_by_alpha', 'btnSort', function () { self.pickSort(); }); }
 	if (o.filter) {
 		var f = add('filter_alt', 'btnFilter', function () { self.pickFilter(); });
@@ -348,7 +351,7 @@ GridView.prototype.load = function () {
 				cb(null, res.Items || [], Math.min(self.PAGE, self.total - self.start));
 			});
 		},
-		onSelect: function (it) { if (o.select) { o.select(it); } else { App.openItem(it); } },
+		onSelect: function (it) { if (o.select) { o.select(it); } else if (Music.isAudio(it)) { var l = self.grid.items(); Music.play(l, l.indexOf(it)); } else { App.openItem(it); } },
 		empty: o.empty ? ' ' : null
 	});
 	this.paint();
@@ -405,7 +408,8 @@ GridView.prototype.onKey = function (k) {
 	}
 	if (k === 'PLAY' || k === 'PLAYPAUSE') {
 		var it = this.grid.current();
-		if (it && Player.isPlayable(it)) { Player.playItem(it); }
+		if (Music.isAudio(it)) { var l = this.grid.items(); Music.play(l, l.indexOf(it)); }
+		else if (it && Player.isPlayable(it)) { Player.playItem(it); }
 		return true;
 	}
 	if (k === 'YELLOW' && this.o.sort) { this.pickSort(); return true; }
@@ -463,9 +467,14 @@ GridView.prototype.pickFilter = function () {
 
 /* воспроизвести / перемешать всё (btnPlay / btnShuffle) — очередь до 300 элементов текущей выборки */
 GridView.prototype.playAll = function (shuffle) {
-	var q = this.query();
+	var q = this.query(), music = Music.isMusicQuery(q);
+	if (music) {
+		// albums -> their songs in album order; the letter filter applies to song names, so drop it for albums
+		if (q.includeItemTypes === 'MusicAlbum') { q.sortBy = 'Album,ParentIndexNumber,IndexNumber'; q.sortOrder = 'Ascending'; delete q.nameStartsWith; delete q.nameLessThan; }
+		q.includeItemTypes = 'Audio';
+	}
 	if (shuffle) { q.sortBy = 'Random'; }
-	U.extend(q, { recursive: true, mediaTypes: 'Video', isFolder: false, limit: 300 });
+	U.extend(q, { recursive: true, mediaTypes: music ? 'Audio' : 'Video', isFolder: false, limit: 300 });
 	if (q.includeItemTypes === 'Series' || q.includeItemTypes === 'BoxSet') { delete q.includeItemTypes; }
 	Api.items(q, function (err, r) {
 		var list = !err && r && r.Items;
@@ -539,7 +548,7 @@ GenresView.prototype.ensure = function (i) {
 	en.loading = true;
 	Api.items({ parentId: this.pid, genreIds: en.genre.Id, includeItemTypes: this.types, recursive: true, sortBy: 'Random', limit: 12 }, function (e, r) {
 		var items = (!e && r && r.Items) || [];
-		en.section = new Section(en.body, { title: '', shape: 'portrait', items: items });
+		en.section = new Section(en.body, { title: '', shape: self.types === 'MusicAlbum' ? 'square' : 'portrait', items: items });
 		var t = en.section.el.firstChild; if (t) { en.section.el.removeChild(t); } // заголовок уже есть (ссылка)
 		self.paint();
 	});

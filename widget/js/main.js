@@ -79,6 +79,9 @@ var App = {
 
 	openItem: function (item) {
 		if (!item) { return; }
+		if (item.Type === 'MusicAlbum' || (item.Type === 'Playlist' && item.MediaType === 'Audio')) { Ui.push(new MusicScreen(), { item: item }); return; }
+		if (item.Type === 'MusicArtist') { Music.openArtist(item); return; }
+		if (item.Type === 'Audio') { Music.play([item], 0); return; }
 		switch (item.Type) {
 			case 'Movie': case 'Episode': case 'Series': case 'Season': case 'Video': case 'MusicVideo': case 'Trailer':
 				Ui.push(new DetailsScreen(), { item: item }); return;
